@@ -1,190 +1,194 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>خط تولید سریع — PSI</title>
-  <link rel="stylesheet" href="style.css">
-</head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>خط تولید سریع — PSI</title><link rel="stylesheet" href="style.css"></head>
 <body>
-  <div class="game-container">
-    <header class="game-header">
-      <a href="index.html" class="back-link">← خانه</a>
-      <div class="stat"><span class="stat-label">مرحله</span><span class="stat-value" id="level">1/3</span></div>
-      <div class="stat"><span class="stat-label">امتیاز</span><span class="stat-value" id="score">0</span></div>
-      <div class="stat"><span class="stat-label">زمان</span><span class="stat-value" id="streak">0</span></div>
-    </header>
-    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
-    <div class="card">
-      <div class="prompt" id="prompt">در حال بارگذاری...</div>
-      <div class="timer-bar"><div class="timer-fill" id="timer"></div></div>
-      <div id="stage"></div>
-      <div class="feedback" id="feedback"></div>
-    </div>
-  </div>
-  <script src="engine.js"></script>
-  <script>
-  const S = {
-    cfg: null, phase: 'search', phaseIdx: 0, phaseNames: ['search', 'coding', 'cancel'],
-    score: 0, round: 0, totalRounds: 18, timerID: null, running: false, timeLeft: 0
-  };
+<div class="game-shell">
+  <main class="card">
+    <div class="badge" id="badge" style="display:none"></div>
+    <div class="prompt" id="prompt">در حال بارگذاری...</div>
+    <div class="timer-bar"><div id="timer"></div></div>
+    <div class="stage" id="stage"></div>
+    <div class="feedback" id="feedback"></div>
+  </main>
+  <footer class="footer-bar">
+    <a href="index.html" class="back-link">← خانه</a>
+    <div class="progress-bar"><div id="progress"></div></div>
+    <span>مرحله <b class="stat" id="level">1</b></span>
+  </footer>
+</div>
+<script src="engine.js"></script>
+<script>
+const S = { cfg: null, round: 0, total: 18, phase: 0, phaseNames: ['search','coding','cancel'], phaseCount: 6, timer: null, running: false, timeLeft: 0, answered: false };
+const SHAPES = ['circle','triangle','square','diamond','star','hexagon','cross','arrow'];
+const COLORS = ['#4f7cff','#64748b'];
 
-  async function init() {
-    try {
-      const d = await Engine.loadData('data/psi.json');
-      S.cfg = d.config || {};
-      nextRound();
-    } catch (e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+async function init() {
+  try {
+    S.cfg = (await Engine.loadData('data/psi.json')).config;
+    next();
+  } catch(e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+}
+function next() {
+  if (S.round >= S.total) return finish();
+  if (S.round > 0 && S.round % S.phaseCount === 0 && S.phase < 2) S.phase++;
+  S.round++;
+  Engine.hud('level', `${S.phase+1}/3`);
+  Engine.progress((S.round/S.total)*100);
+  Engine.clearFeedback();
+  const phase = S.phaseNames[S.phase];
+  document.getElementById('badge').style.display = 'inline-block';
+  document.getElementById('badge').textContent = { search:'جستجوی نماد', coding:'کدگذاری', cancel:'حذف هدف' }[phase];
+  if (phase === 'search') runSearch();
+  else if (phase === 'coding') runCoding();
+  else runCancel();
+}
+function startTimer(sec, onEnd) {
+  S.timeLeft = sec * 1000; S.running = true;
+  const total = S.timeLeft, el = document.getElementById('timer');
+  clearInterval(S.timer);
+  S.timer = setInterval(() => {
+    S.timeLeft -= 100;
+    el.style.width = Math.max(0, (S.timeLeft/total)*100) + '%';
+    if (S.timeLeft <= 0) { clearInterval(S.timer); S.running = false; onEnd(); }
+  }, 100);
+}
+function stopTimer() { clearInterval(S.timer); S.running = false; }
+
+// ============ SYMBOL SEARCH (exactly 1 target) ============
+function runSearch() {
+  const size = Math.min(6, 4 + Math.floor(S.round/6));
+  const targetShape = SHAPES[Engine.randInt(0, SHAPES.length-1)];
+  const distractors = SHAPES.filter(s => s !== targetShape);
+  document.getElementById('prompt').textContent = 'نماد هدف را پیدا کن:';
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `<div class="target-display">هدف ${Engine.renderShape(targetShape, '#4f7cff', 40)}</div>
+    <div class="symbol-grid" id="sg" style="grid-template-columns:repeat(${size},46px)"></div>`;
+  const sg = document.getElementById('sg');
+  const cells = [];
+  for (let i = 0; i < size*size; i++) {
+    const shape = distractors[Engine.randInt(0, distractors.length-1)];
+    const c = document.createElement('div'); c.className = 'symbol-cell';
+    c.innerHTML = Engine.renderShape(shape, '#64748b', 32);
+    cells.push(c); sg.appendChild(c);
   }
-
-  function nextRound() {
-    if (S.round >= S.totalRounds) return finish();
-    // Phase every 6 rounds
-    if (S.round > 0 && S.round % 6 === 0 && S.phaseIdx < 2) S.phaseIdx++;
-    S.phase = S.phaseNames[S.phaseIdx];
-    S.round++;
-    Engine.hud('level', `${S.phaseIdx + 1}/3`);
-    Engine.progress((S.round / S.totalRounds) * 100);
-    Engine.clearFeedback();
-    if (S.phase === 'search') return runSearch();
-    if (S.phase === 'coding') return runCoding();
-    return runCancel();
-  }
-
-  function startTimer(seconds, onEnd) {
-    S.timeLeft = seconds * 1000; S.running = true;
-    const total = S.timeLeft; const el = document.getElementById('timer');
-    clearInterval(S.timerID);
-    S.timerID = setInterval(() => {
-      S.timeLeft -= 100;
-      Engine.hud('streak', (S.timeLeft / 1000).toFixed(1));
-      el.style.width = Math.max(0, (S.timeLeft / total) * 100) + '%';
-      if (S.timeLeft <= 0) { clearInterval(S.timerID); S.running = false; onEnd(); }
-    }, 100);
-  }
-  function stopTimer() { clearInterval(S.timerID); S.running = false; }
-
-  // === Symbol Search ===
-  function runSearch() {
-    const symbols = S.cfg.symbolSet || ['🔴','🔵','🟢','🟡','🟣','🟠','⬛','⬜'];
-    const timeSec = S.cfg.searchTimeSec || 8;
-    const size = Math.min(6, 4 + Math.floor(S.round / 6));
-    const target = symbols[Engine.randInt(0, symbols.length - 1)];
-    document.getElementById('prompt').textContent = `نماد هدف را در شبکه پیدا کن (${size}×${size}):`;
-    const stage = document.getElementById('stage');
-    stage.innerHTML = `<div class="target-display">هدف: ${target}</div><div class="symbol-grid" id="sg" style="grid-template-columns:repeat(${size},52px)"></div>`;
-    const sg = document.getElementById('sg');
-    const cells = [];
-    for (let i = 0; i < size * size; i++) {
-      const c = document.createElement('div');
-      c.className = 'symbol-cell';
-      c.textContent = symbols[Engine.randInt(0, symbols.length - 1)];
-      cells.push(c); sg.appendChild(c);
-    }
-    const tIdx = Engine.randInt(0, cells.length - 1);
-    cells[tIdx].textContent = target;
-    cells[tIdx].onclick = () => {
+  // exactly ONE target cell
+  const targetIdx = Engine.randInt(0, cells.length-1);
+  cells[targetIdx].innerHTML = Engine.renderShape(targetShape, '#4f7cff', 32);
+  // Click handler
+  cells.forEach((c, i) => {
+    c.onclick = () => {
       if (!S.running) return;
-      cells[tIdx].classList.add('correct-mark');
-      stopTimer();
-      const bonus = Math.floor(S.timeLeft / 100);
-      S.score += 20 + bonus;
-      Engine.hud('score', S.score);
-      Engine.feedback(`✅ پیدا شد! (پاداش: +${bonus})`, true);
-      setTimeout(nextRound, 1000);
+      if (i === targetIdx) {
+        c.classList.add('correct-mark');
+        stopTimer();
+        const bonus = Math.floor(S.timeLeft/100);
+        Engine.feedback(`✅ پیدا شد! (+${bonus} امتیاز زمان)`, true);
+        setTimeout(next, 900);
+      } else {
+        c.classList.add('wrong-mark');
+        Engine.feedback('❌ این هدف نیست.', false);
+        setTimeout(() => c.classList.remove('wrong-mark'), 400);
+      }
     };
-    startTimer(timeSec, () => {
-      cells[tIdx].classList.add('correct-mark');
-      Engine.feedback('⏰ زمان تمام!', false);
-      setTimeout(nextRound, 1200);
-    });
-  }
+  });
+  startTimer(S.cfg.searchTimeSec || 8, () => {
+    cells[targetIdx].classList.add('correct-mark');
+    Engine.feedback('⏰ زمان تمام!', false);
+    setTimeout(next, 1200);
+  });
+}
 
-  // === Coding ===
-  function runCoding() {
-    const symbols = S.cfg.symbolSet || ['🔴','🔵','🟢','🟡','🟣','🟠','⬛','⬜'];
-    const mapping = symbols.slice(0, 3).map((s, i) => ({ symbol: s, digit: i + 1 }));
-    const timeSec = S.cfg.codingTimeSec || 12;
-    document.getElementById('prompt').textContent = 'کد درست را برای رقم انتخاب کن:';
-    const stage = document.getElementById('stage');
-    const mappingHTML = mapping.map(m => `<div class="mapping-item">${m.symbol}<span>${m.digit}</span></div>`).join('');
-    const target = mapping[Engine.randInt(0, 2)];
-    stage.innerHTML = `<div class="mapping">${mappingHTML}</div>
-      <div class="target-display">رقم: ${target.digit}</div>
-      <div class="keypad" id="kp"></div>`;
-    const kp = document.getElementById('kp');
-    mapping.forEach(m => {
-      const b = document.createElement('button'); b.textContent = m.symbol;
-      b.onclick = () => {
-        if (!S.running) return;
-        if (m.symbol === target.symbol) {
+// ============ CODING ============
+function runCoding() {
+  const mapping = SHAPES.slice(0, 3).map((s, i) => ({ shape: s, digit: i+1 }));
+  const target = mapping[Engine.randInt(0, 2)];
+  document.getElementById('prompt').textContent = `کدام نماد به رقم ${target.digit} کد شده؟`;
+  const stage = document.getElementById('stage');
+  let html = '<div class="mapping">';
+  mapping.forEach(m => html += `<div class="mapping-item">${Engine.renderShape(m.shape, '#4f7cff', 30)}<span>${m.digit}</span></div>`);
+  html += `</div><div style="text-align:center;font-size:2rem;color:var(--primary);font-weight:800;padding:8px">${target.digit}</div>`;
+  stage.innerHTML = html;
+  const keypad = document.createElement('div');
+  keypad.className = 'keypad';
+  mapping.forEach(m => {
+    const btn = document.createElement('button');
+    btn.innerHTML = Engine.renderShape(m.shape, '#4f7cff', 34);
+    btn.onclick = () => {
+      if (!S.running) return;
+      if (m.shape === target.shape) {
+        stopTimer();
+        const bonus = Math.floor(S.timeLeft/100);
+        Engine.feedback(`✅ درست! (+${bonus})`, true);
+        setTimeout(next, 900);
+      } else {
+        Engine.feedback('❌ دوباره تلاش کن.', false);
+      }
+    };
+    keypad.appendChild(btn);
+  });
+  document.querySelector('.stage').appendChild(keypad);
+  startTimer(S.cfg.codingTimeSec || 10, () => {
+    Engine.feedback(`⏰ زمان تمام! پاسخ: ${target.shape}`, false);
+    setTimeout(next, 1200);
+  });
+}
+
+// ============ CANCELLATION (exactly N targets) ============
+function runCancel() {
+  const size = Math.min(6, 4 + Math.floor(S.round/6));
+  const targetShapes = [SHAPES[0], SHAPES[1]];
+  const distractors = SHAPES.filter(s => !targetShapes.includes(s));
+  const numTargets = Math.min(4, 2 + Math.floor(S.round/4));
+  document.getElementById('prompt').textContent = `همهٔ ${targetShapes.map(s => '«'+s+'»').join(' و ')} را کلیک کن (${numTargets} مورد)`;
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `<div class="symbol-grid" id="sg" style="grid-template-columns:repeat(${size},46px)"></div>`;
+  const sg = document.getElementById('sg');
+  const cells = [];
+  for (let i = 0; i < size*size; i++) {
+    const shape = distractors[Engine.randInt(0, distractors.length-1)];
+    const c = document.createElement('div'); c.className = 'symbol-cell';
+    c.innerHTML = Engine.renderShape(shape, '#64748b', 32);
+    cells.push(c); sg.appendChild(c);
+  }
+  // Place exactly N targets
+  const targetIdxs = new Set();
+  while (targetIdxs.size < numTargets) targetIdxs.add(Engine.randInt(0, cells.length-1));
+  targetIdxs.forEach(i => {
+    const shape = targetShapes[Engine.randInt(0, targetShapes.length-1)];
+    cells[i].innerHTML = Engine.renderShape(shape, '#4f7cff', 32);
+  });
+  const found = new Set();
+  cells.forEach((c, i) => {
+    c.onclick = () => {
+      if (!S.running) return;
+      if (targetIdxs.has(i) && !found.has(i)) {
+        found.add(i); c.classList.add('correct-mark');
+        if (found.size === numTargets) {
           stopTimer();
-          const bonus = Math.floor(S.timeLeft / 100);
-          S.score += 15 + bonus; Engine.hud('score', S.score);
-          b.style.background = '#166534';
-          Engine.feedback(`✅ درست! (+${bonus})`, true);
-          setTimeout(nextRound, 900);
-        } else {
-          S.score = Math.max(0, S.score - 3); Engine.hud('score', S.score);
-          b.style.background = '#7f1d1d';
-          setTimeout(() => b.style.background = '', 400);
+          Engine.feedback('✅ همه را یافتی!', true);
+          setTimeout(next, 1000);
         }
-      };
-      kp.appendChild(b);
-    });
-    startTimer(timeSec, () => { Engine.feedback('⏰ زمان تمام!', false); setTimeout(nextRound, 1200); });
-  }
+      } else if (!targetIdxs.has(i)) {
+        c.classList.add('wrong-mark');
+        setTimeout(() => c.classList.remove('wrong-mark'), 400);
+      }
+    };
+  });
+  startTimer(S.cfg.cancelTimeSec || 12, () => {
+    targetIdxs.forEach(i => { if (!found.has(i)) cells[i].classList.add('correct-mark'); });
+    Engine.feedback(`⏰ زمان تمام! ${found.size}/${numTargets}`, false);
+    setTimeout(next, 1400);
+  });
+}
 
-  // === Cancellation ===
-  function runCancel() {
-    const symbols = S.cfg.symbolSet || ['🔴','🔵','🟢','🟡','🟣','🟠','⬛','⬜'];
-    const targets = symbols.slice(0, 2);
-    const timeSec = S.cfg.cancelTimeSec || 12;
-    const size = Math.min(7, 4 + Math.floor(S.round / 6));
-    document.getElementById('prompt').textContent = `همه ${targets.join(' و ')} را کلیک کن (${size}×${size}):`;
-    const stage = document.getElementById('stage');
-    stage.innerHTML = `<div class="symbol-grid" id="sg" style="grid-template-columns:repeat(${size},52px)"></div>`;
-    const sg = document.getElementById('sg');
-    const numTargets = Math.min(6, 2 + Math.floor(S.round / 3));
-    const cells = [];
-    for (let i = 0; i < size * size; i++) {
-      const c = document.createElement('div');
-      c.className = 'symbol-cell';
-      c.textContent = symbols[Engine.randInt(0, symbols.length - 1)];
-      cells.push(c); sg.appendChild(c);
-    }
-    const targetIdx = new Set();
-    while (targetIdx.size < numTargets) {
-      const i = Engine.randInt(0, cells.length - 1);
-      if (!targetIdx.has(i)) { targetIdx.add(i); cells[i].textContent = targets[Engine.randInt(0, targets.length - 1)]; }
-    }
-    let found = 0;
-    const foundSet = new Set();
-    cells.forEach((c, i) => {
-      c.onclick = () => {
-        if (!S.running) return;
-        if (targetIdx.has(i) && !foundSet.has(i)) {
-          foundSet.add(i); found++; c.classList.add('correct-mark');
-          S.score += 8; Engine.hud('score', S.score);
-          if (found === targetIdx.size) { stopTimer(); Engine.feedback('✅ همه را یافتی!', true); setTimeout(nextRound, 1200); }
-        } else if (!targetIdx.has(i)) {
-          c.classList.add('wrong-mark'); S.score = Math.max(0, S.score - 3); Engine.hud('score', S.score);
-          setTimeout(() => c.classList.remove('wrong-mark'), 500);
-        }
-      };
-    });
-    startTimer(timeSec, () => {
-      targetIdx.forEach(i => { if (!foundSet.has(i)) cells[i].classList.add('correct-mark'); });
-      Engine.feedback(`⏰ زمان تمام! ${found}/${targetIdx.size}`, false);
-      setTimeout(nextRound, 1400);
-    });
-  }
-
-  function finish() {
-    document.getElementById('prompt').textContent = `🎉 پایان! امتیاز: ${S.score}`;
-    document.getElementById('stage').innerHTML = '';
-    Engine.progress(100);
-  }
-  init();
-  </script>
+function finish() {
+  document.getElementById('prompt').textContent = '🎉 پایان!';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('badge').style.display = 'none';
+  Engine.progress(100);
+}
+init();
+</script>
 </body>
 </html>
