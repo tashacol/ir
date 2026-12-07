@@ -1,91 +1,160 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>کارگاه نقشه — VSI</title>
-  <link rel="stylesheet" href="style.css">
-</head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>کارگاه نقشه — VSI</title><link rel="stylesheet" href="style.css"></head>
 <body>
-  <div class="game-container">
-    <header class="game-header">
-      <a href="index.html" class="back-link">← خانه</a>
-      <div class="stat"><span class="stat-label">سطح</span><span class="stat-value" id="level">1</span></div>
-      <div class="stat"><span class="stat-label">امتیاز</span><span class="stat-value" id="score">0</span></div>
-      <div class="stat"><span class="stat-label">زنجیره</span><span class="stat-value" id="streak">0</span></div>
-    </header>
-    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
-    <div class="card">
-      <div class="prompt" id="prompt">در حال بارگذاری...</div>
-      <div id="matrixBox"></div>
-      <div class="options" id="options"></div>
-      <div class="feedback" id="feedback"></div>
-    </div>
-  </div>
-  <script src="engine.js"></script>
-  <script>
-  const S = { data: null, adaptive: null, score: 0, streak: 0, pool: [], idx: 0, answered: false, sessionTotal: 25, sessionDone: 0 };
-  const MAX_LEVEL = 10;
+<div class="game-shell">
+  <main class="card">
+    <div class="badge" id="badge" style="display:none"></div>
+    <div class="prompt" id="prompt">در حال بارگذاری...</div>
+    <div class="stage" id="stage"></div>
+    <div class="options" id="options"></div>
+    <div class="feedback" id="feedback"></div>
+  </main>
+  <footer class="footer-bar">
+    <a href="index.html" class="back-link">← خانه</a>
+    <div class="progress-bar"><div id="progress"></div></div>
+    <span>سطح <b class="stat" id="level">1</b></span>
+  </footer>
+</div>
+<script src="engine.js"></script>
+<script>
+const S = { data: null, adaptive: null, pool: [], idx: 0, done: 0, total: 24, answered: false, block: null };
+const MAX = 10;
+const BADGE = { block:'بازسازی الگو', rotation:'چرخش/آینه' };
+const ROT_LABEL = { rot90cw:'۹۰ درجه ساعتگرد', rot90ccw:'۹۰ درجه پادساعتگرد', rot180:'۱۸۰ درجه', mirrorH:'آینهٔ افقی', mirrorV:'آینهٔ عمودی' };
 
-  async function init() {
-    try {
-      S.data = await Engine.loadData('data/vsi.json');
-      S.adaptive = new Engine.Adaptive(1, MAX_LEVEL, 6);
-      nextRound();
-    } catch (e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+async function init() {
+  try {
+    S.data = await Engine.loadData('data/vsi.json');
+    S.adaptive = new Engine.Adaptive(1, MAX, 6);
+    next();
+  } catch(e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+}
+function next() {
+  if (S.done >= S.total) return finish();
+  if (S.idx >= S.pool.length) {
+    const items = S.data.items.filter(it => it.level === S.adaptive.level);
+    S.pool = Engine.shuffle(items); S.idx = 0;
+    if (!S.pool.length) { S.adaptive.level = Math.max(1, S.adaptive.level-1); S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level)); S.idx = 0; }
   }
-  function nextRound() {
-    if (S.sessionDone >= S.sessionTotal) return finish();
-    if (S.idx >= S.pool.length) {
-      S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
-      S.idx = 0;
-      if (S.pool.length === 0) { S.adaptive.level = Math.max(1, S.adaptive.level - 1); S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level)); S.idx = 0; }
+  render(S.pool[S.idx]);
+}
+function render(it) {
+  S.answered = false;
+  Engine.hud('level', S.adaptive.level);
+  Engine.progress((S.done/S.total)*100);
+  Engine.clearFeedback();
+  document.getElementById('prompt').textContent = it.prompt || '';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('options').innerHTML = '';
+  document.getElementById('options').className = 'options';
+  const b = document.getElementById('badge');
+  b.textContent = BADGE[it.type] || ''; b.style.display = 'inline-block';
+  if (it.type === 'block') renderBlock(it);
+  else renderRotation(it);
+}
+
+// ============ BLOCK DESIGN ============
+function renderBlock(it) {
+  const size = it.grid.length;
+  S.block = { size, user: Array.from({length:size},()=>new Array(size).fill(null)), color: it.palette[0] };
+  document.getElementById('prompt').textContent = 'الگوی هدف را با رنگ‌ها بازسازی کن:';
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <div class="block-wrap">
+      <div class="block-label">🎯 هدف</div>
+      <div class="block-board" id="tb"></div>
+      <div class="block-label">🖱️ گرید شما</div>
+      <div class="block-board" id="ub"></div>
+      <div class="palette" id="pal"></div>
+      <button class="btn-primary" id="submit">ثبت پاسخ</button>
+    </div>`;
+  const tb = document.getElementById('tb'); tb.style.gridTemplateColumns = `repeat(${size},40px)`;
+  it.grid.forEach(row => row.forEach(col => {
+    const c = document.createElement('div');
+    c.className = 'block-cell'; c.style.background = col; c.style.cursor = 'default';
+    tb.appendChild(c);
+  }));
+  const ub = document.getElementById('ub'); ub.style.gridTemplateColumns = `repeat(${size},40px)`;
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+    const cell = document.createElement('div'); cell.className = 'block-cell';
+    cell.onclick = () => {
+      if (S.answered) return;
+      S.block.user[r][c] = S.block.color;
+      cell.style.background = S.block.color;
+    };
+    ub.appendChild(cell);
+  }
+  const pal = document.getElementById('pal');
+  it.palette.forEach((color, i) => {
+    const btn = document.createElement('button');
+    btn.style.background = color;
+    if (i === 0) btn.classList.add('selected');
+    btn.onclick = () => {
+      S.block.color = color;
+      pal.querySelectorAll('button').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    };
+    pal.appendChild(btn);
+  });
+  document.getElementById('submit').onclick = () => {
+    if (S.answered) return;
+    S.answered = true;
+    const ub = document.getElementById('ub');
+    let ok = true, k = 0;
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      if (S.block.user[r][c] !== it.grid[r][c]) ok = false;
+      ub.children[k].style.background = it.grid[r][c]; k++;
     }
-    render(S.pool[S.idx]);
-  }
-  function render(it) {
-    S.answered = false;
-    Engine.hud('level', S.adaptive.level);
-    Engine.progress((S.sessionDone / S.sessionTotal) * 100);
-    document.getElementById('prompt').textContent = it.prompt;
-    const mBox = document.getElementById('matrixBox'); mBox.innerHTML = '';
-    if (it.grid) {
-      const g = it.grid; const cols = g[0].length;
-      const m = document.createElement('div'); m.className = 'matrix';
-      m.style.gridTemplateColumns = `repeat(${cols},66px)`;
-      g.forEach(row => row.forEach(cell => {
-        const c = document.createElement('div');
-        c.className = 'matrix-cell' + (cell === '?' ? ' missing' : '');
-        c.textContent = cell;
-        m.appendChild(c);
-      }));
-      mBox.appendChild(m);
-    }
-    const box = document.getElementById('options'); box.innerHTML = '';
-    it.options.forEach((opt, i) => {
-      const b = document.createElement('button'); b.className = 'option-btn'; b.textContent = opt;
-      b.onclick = () => pick(i, b); box.appendChild(b);
-    });
-    Engine.clearFeedback();
-  }
-  function pick(i, btn) {
-    if (S.answered) return; S.answered = true;
-    const it = S.pool[S.idx];
-    document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
-    const ok = i === it.answer;
-    if (ok) { btn.classList.add('correct'); S.score += 12 + S.adaptive.level * 4; S.streak++; }
-    else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[it.answer].classList.add('correct'); S.streak = 0; }
-    Engine.feedback((ok ? '✅ ' : '❌ پاسخ درست: ' + it.options[it.answer] + '. ') + (it.explain || ''), ok);
-    Engine.hud('score', S.score); Engine.hud('streak', S.streak + '🔥');
-    S.adaptive.record(ok); S.idx++; S.sessionDone++;
-    setTimeout(nextRound, 1800);
-  }
-  function finish() {
-    document.getElementById('prompt').textContent = `🎉 پایان جلسه! امتیاز: ${S.score}`;
-    document.getElementById('matrixBox').innerHTML = '';
-    document.getElementById('options').innerHTML = '';
-    Engine.progress(100);
-  }
-  init();
-  </script>
+    Engine.feedback(ok ? '✅ الگو درست بود!' : '❌ الگو مطابقت نداشت — درست را دیدید.', ok);
+    after(ok);
+  };
+}
+
+// ============ ROTATION / MIRROR ============
+function renderRotation(it) {
+  document.getElementById('prompt').textContent = `کدام گزینه شکل زیر است که ${ROT_LABEL[it.find]} شده؟`;
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `<div style="text-align:center">${Engine.renderTargetPath(it.shape, Engine.TRANSFORMS.none, 90)}</div>`;
+  // Build 4 options: correct + 3 wrong (other transforms)
+  const allT = ['none','rot90cw','rot90ccw','rot180','mirrorH','mirrorV'];
+  const wrongs = allT.filter(t => t !== it.find && t !== 'none');
+  const picked = Engine.shuffle(wrongs).slice(0, 3);
+  const optionKeys = Engine.shuffle([it.find, ...picked]);
+  const correctIdx = optionKeys.indexOf(it.find);
+  const opts = document.getElementById('options');
+  opts.className = 'options grid-4';
+  optionKeys.forEach((key, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.innerHTML = Engine.renderTargetPath(it.shape, Engine.TRANSFORMS[key], 60);
+    btn.onclick = () => {
+      if (S.answered) return;
+      S.answered = true;
+      document.querySelectorAll('.option-btn').forEach(x => x.disabled = true);
+      const ok = i === correctIdx;
+      if (ok) btn.classList.add('correct');
+      else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[correctIdx].classList.add('correct'); }
+      Engine.feedback(ok ? '✅ درست!' : '❌ گزینهٔ درست: ' + ROT_LABEL[it.find], ok);
+      after(ok);
+    };
+    opts.appendChild(btn);
+  });
+}
+
+function after(ok) {
+  S.adaptive.record(ok); S.idx++; S.done++;
+  setTimeout(next, 1600);
+}
+function finish() {
+  document.getElementById('prompt').textContent = '🎉 پایان!';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('options').innerHTML = '';
+  document.getElementById('badge').style.display = 'none';
+  Engine.progress(100);
+}
+init();
+</script>
 </body>
 </html>
