@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>کتابخانه حافظه — WMI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="game-container">
+    <header class="game-header">
+      <a href="index.html" class="back-link">← خانه</a>
+      <div class="stat"><span class="stat-label">مرحله</span><span class="stat-value" id="level">1/3</span></div>
+      <div class="stat"><span class="stat-label">طول</span><span class="stat-value" id="span">3</span></div>
+      <div class="stat"><span class="stat-label">امتیاز</span><span class="stat-value" id="score">0</span></div>
+      <div class="stat"><span class="stat-label">زنجیره</span><span class="stat-value" id="streak">0</span></div>
+    </header>
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+    <div class="card">
+      <div class="prompt" id="prompt">در حال بارگذاری...</div>
+      <div id="stage"></div>
+      <div class="feedback" id="feedback"></div>
+    </div>
+  </div>
+  <script src="engine.js"></script>
+  <script>
+  const S = {
+    cfg: null, phase: 'forward', phaseIdx: 0, phaseNames: ['forward', 'backward', 'letter-number'],
+    phaseLabels: { forward: 'فراخوانی مستقیم', backward: 'فراخوانی معکوس', 'letter-number': 'توالی حرف-عدد' },
+    span: 3, score: 0, streak: 0, totalRounds: 18, done: 0, answered: false
+  };
+
+  async function init() {
+    try {
+      const d = await Engine.loadData('data/wmi.json');
+      S.cfg = d.config || {};
+      S.span = S.cfg.minSpan || 3;
+      nextRound();
+    } catch (e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+  }
+
+  function nextRound() {
+    if (S.done >= S.totalRounds) return finish();
+    Engine.hud('level', `${S.phaseIdx + 1}/3`);
+    Engine.hud('span', S.span);
+    Engine.progress((S.done / S.totalRounds) * 100);
+    Engine.clearFeedback();
+    if (S.phase === 'forward') return runDigitSpan(false);
+    if (S.phase === 'backward') return runDigitSpan(true);
+    return runLetterNumber();
+  }
+
+  async function showSequence(items, showMs) {
+    const stage = document.getElementById('stage');
+    stage.innerHTML = `<div class="digit-display" id="disp">—</div>`;
+    const disp = document.getElementById('disp');
+    await Engine.sleep(500);
+    for (const it of items) {
+      disp.textContent = it;
+      await Engine.sleep(showMs);
+      disp.textContent = '—';
+      await Engine.sleep(180);
+    }
+  }
+
+  async function runDigitSpan(backward) {
+    const len = S.span;
+    const seq = Array.from({ length: len }, () => Engine.randInt(1, 9));
+    document.getElementById('prompt').textContent = (backward ? 'برعکس وارد کن: ' : 'به همان ترتیب وارد کن: ') + `(${len} رقم)`;
+    await showSequence(seq, S.cfg.showMs || 900);
+
+    const expected = backward ? [...seq].reverse().join('') : seq.join('');
+    const stage = document.getElementById('stage');
+    stage.innerHTML = `<input class="digit-input" id="inp" inputmode="numeric" placeholder="مثلاً ${expected[0]}...">`;
+    const inp = document.getElementById('inp'); inp.focus();
+    inp.onkeydown = async (e) => {
+      if (e.key === 'Enter') { inp.disabled = true; await checkDigit(inp.value.replace(/\s/g, ''), expected); }
+    };
+  }
+
+  async function checkDigit(val, expected) {
+    const ok = val === expected;
+    if (ok) { S.score += 15; S.streak++; S.span = Math.min(S.span + 1, S.cfg.maxSpan || 9); Engine.feedback('✅ درست!', true); }
+    else { S.streak = 0; S.span = Math.max(S.span - 1, S.cfg.minSpan || 3); Engine.feedback(`❌ پاسخ: ${expected}`, false); }
+    Engine.hud('score', S.score); Engine.hud('streak', S.streak + '🔥');
+    Engine.hud('span', S.span);
+    S.done++; advanceIfNeeded();
+    await Engine.sleep(1400);
+    nextRound();
+  }
+
+  function advanceIfNeeded() {
+    // Every 6 rounds switch phase
+    if (S.done > 0 && S.done % 6 === 0 && S.phaseIdx < 2) {
+      S.phaseIdx++;
+      S.phase = S.phaseNames[S.phaseIdx];
+      S.span = S.cfg.minSpan || 3;
+    }
+  }
+
+  async function runLetterNumber() {
+    // Length = S.span letters+numbers, half numbers, half letters
+    const numCount = Math.ceil(S.span / 2);
+    const letCount = S.span - numCount;
+    const nums = Array.from({ length: numCount }, () => Engine.randInt(1, 9));
+    const alphabet = 'ABCDEFGH';
+    const lets = Array.from({ length: letCount }, () => alphabet[Engine.randInt(0, alphabet.length - 1)]);
+    const mixed = Engine.shuffle([...nums.map(n => String(n)), ...lets]);
+
+    document.getElementById('prompt').textContent = 'اعداد را صعودی، سپس حروف را الفبایی وارد کن:';
+    await showSequence(mixed, S.cfg.showMs || 900);
+
+    const expected = [...nums.sort((a, b) => a - b).map(String), ...lets.sort()].join('');
+    const stage = document.getElementById('stage');
+    stage.innerHTML = `<input class="digit-input" id="inp" placeholder="مثلاً ${expected[0]}...">`;
+    const inp = document.getElementById('inp'); inp.focus();
+    inp.onkeydown = async (e) => {
+      if (e.key === 'Enter') { inp.disabled = true; await checkLetterNumber(inp.value.toUpperCase().replace(/\s/g, ''), expected); }
+    };
+  }
+
+  async function checkLetterNumber(val, expected) {
+    const ok = val === expected;
+    if (ok) { S.score += 20; S.streak++; S.span = Math.min(S.span + 1, S.cfg.maxSpan || 9); Engine.feedback('✅ درست!', true); }
+    else { S.streak = 0; S.span = Math.max(S.span - 1, S.cfg.minSpan || 3); Engine.feedback(`❌ پاسخ: ${expected}`, false); }
+    Engine.hud('score', S.score); Engine.hud('streak', S.streak + '🔥');
+    Engine.hud('span', S.span);
+    S.done++; advanceIfNeeded();
+    await Engine.sleep(1400);
+    nextRound();
+  }
+
+  function finish() {
+    document.getElementById('prompt').textContent = `🎉 پایان! امتیاز: ${S.score} — طول نهایی: ${S.span}`;
+    document.getElementById('stage').innerHTML = '';
+    Engine.progress(100);
+  }
+  init();
+  </script>
+</body>
+</html>
