@@ -1,91 +1,184 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>اتاق معما — FRI</title>
-  <link rel="stylesheet" href="style.css">
-</head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>اتاق معما — FRI</title><link rel="stylesheet" href="style.css"></head>
 <body>
-  <div class="game-container">
-    <header class="game-header">
-      <a href="index.html" class="back-link">← خانه</a>
-      <div class="stat"><span class="stat-label">سطح</span><span class="stat-value" id="level">1</span></div>
-      <div class="stat"><span class="stat-label">امتیاز</span><span class="stat-value" id="score">0</span></div>
-      <div class="stat"><span class="stat-label">زنجیره</span><span class="stat-value" id="streak">0</span></div>
-    </header>
-    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
-    <div class="card">
-      <div class="prompt" id="prompt">در حال بارگذاری...</div>
-      <div id="matrixBox"></div>
-      <div class="options" id="options"></div>
-      <div class="feedback" id="feedback"></div>
-    </div>
-  </div>
-  <script src="engine.js"></script>
-  <script>
-  const S = { data: null, adaptive: null, score: 0, streak: 0, pool: [], idx: 0, answered: false, sessionTotal: 30, sessionDone: 0 };
-  const MAX_LEVEL = 10;
+<div class="game-shell">
+  <main class="card">
+    <div class="badge" id="badge" style="display:none"></div>
+    <div class="prompt" id="prompt">در حال بارگذاری...</div>
+    <div class="stage" id="stage"></div>
+    <div class="options" id="options"></div>
+    <div class="feedback" id="feedback"></div>
+  </main>
+  <footer class="footer-bar">
+    <a href="index.html" class="back-link">← خانه</a>
+    <div class="progress-bar"><div id="progress"></div></div>
+    <span>سطح <b class="stat" id="level">1</b></span>
+  </footer>
+</div>
+<script src="engine.js"></script>
+<script>
+const S = { data: null, adaptive: null, pool: [], idx: 0, done: 0, total: 30, answered: false };
+const MAX = 10;
+const BADGE = { matrix:'ماتریس', balance:'ترازو', arithmetic:'حساب' };
 
-  async function init() {
-    try {
-      S.data = await Engine.loadData('data/fri.json');
-      S.adaptive = new Engine.Adaptive(1, MAX_LEVEL, 6);
-      nextRound();
-    } catch (e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+async function init() {
+  try {
+    S.data = await Engine.loadData('data/fri.json');
+    S.adaptive = new Engine.Adaptive(1, MAX, 6);
+    next();
+  } catch(e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+}
+function next() {
+  if (S.done >= S.total) return finish();
+  if (S.idx >= S.pool.length) {
+    S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
+    S.idx = 0;
+    if (!S.pool.length) { S.adaptive.level = Math.max(1, S.adaptive.level-1); S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level)); S.idx = 0; }
   }
-  function nextRound() {
-    if (S.sessionDone >= S.sessionTotal) return finish();
-    if (S.idx >= S.pool.length) {
-      S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
-      S.idx = 0;
-      if (S.pool.length === 0) { S.adaptive.level = Math.max(1, S.adaptive.level - 1); S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level)); S.idx = 0; }
-    }
-    render(S.pool[S.idx]);
+  render(S.pool[S.idx]);
+}
+function render(it) {
+  S.answered = false;
+  Engine.hud('level', S.adaptive.level);
+  Engine.progress((S.done/S.total)*100);
+  Engine.clearFeedback();
+  document.getElementById('prompt').textContent = it.prompt || '';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('options').innerHTML = '';
+  document.getElementById('options').className = 'options';
+  const b = document.getElementById('badge');
+  b.textContent = BADGE[it.type] || ''; b.style.display = 'inline-block';
+  if (it.type === 'matrix') renderMatrix(it);
+  else if (it.type === 'balance') renderBalance(it);
+  else renderArithmetic(it);
+}
+
+// ============ MATRIX ============
+function renderMatrix(it) {
+  const grid = Engine.generateMatrix(it.rule, it.shapes, it.colors, 3);
+  const answer = grid[it.missing[0]][it.missing[1]];
+  // Build all shape-color combos for wrongs
+  const all = [];
+  it.shapes.forEach(s => it.colors.forEach(c => all.push({shape:s, color:c})));
+  const answerKey = answer.shape + '|' + answer.color;
+  const wrongs = Engine.shuffle(all.filter(x => x.shape+'|'+x.color !== answerKey)).slice(0, 3);
+  const options = Engine.shuffle([answer, ...wrongs]);
+  const correctIdx = options.findIndex(o => o.shape === answer.shape && o.color === answer.color);
+
+  const stage = document.getElementById('stage');
+  const m = document.createElement('div'); m.className = 'matrix';
+  m.style.gridTemplateColumns = `repeat(3,62px)`;
+  grid.forEach((row, r) => row.forEach((cell, c) => {
+    const isMissing = r === it.missing[0] && c === it.missing[1];
+    const el = document.createElement('div');
+    el.className = 'matrix-cell' + (isMissing ? ' missing' : '');
+    if (isMissing) el.textContent = '?';
+    else el.innerHTML = Engine.renderShape(cell.shape, cell.color, 44);
+    m.appendChild(el);
+  }));
+  stage.appendChild(m);
+
+  const opts = document.getElementById('options');
+  opts.className = 'options grid-4';
+  options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.innerHTML = Engine.renderShape(opt.shape, opt.color, 44);
+    btn.onclick = () => {
+      if (S.answered) return; S.answered = true;
+      document.querySelectorAll('.option-btn').forEach(x => x.disabled = true);
+      const ok = i === correctIdx;
+      if (ok) btn.classList.add('correct');
+      else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[correctIdx].classList.add('correct'); }
+      Engine.feedback(ok ? '✅ درست!' : '❌ پاسخ درست مشخص شد.', ok);
+      after(ok);
+    };
+    opts.appendChild(btn);
+  });
+}
+
+// ============ BALANCE ============
+function renderBalance(it) {
+  const answer = Engine.solveBalance(it.relations, it.question);
+  const wrongSet = new Set([answer]);
+  const cands = [answer-1, answer+1, answer+2, answer*2, Math.max(1, Math.ceil(answer/2))];
+  const wrongs = [];
+  for (const c of cands) {
+    if (c > 0 && !wrongSet.has(c)) { wrongSet.add(c); wrongs.push(c); if (wrongs.length === 3) break; }
   }
-  function render(it) {
-    S.answered = false;
-    Engine.hud('level', S.adaptive.level);
-    Engine.progress((S.sessionDone / S.sessionTotal) * 100);
-    document.getElementById('prompt').textContent = it.prompt;
-    const mBox = document.getElementById('matrixBox'); mBox.innerHTML = '';
-    if (it.grid) {
-      const g = it.grid; const cols = g[0].length;
-      const m = document.createElement('div'); m.className = 'matrix';
-      m.style.gridTemplateColumns = `repeat(${cols},66px)`;
-      g.forEach(row => row.forEach(cell => {
-        const c = document.createElement('div');
-        c.className = 'matrix-cell' + (cell === '?' ? ' missing' : '');
-        c.textContent = cell;
-        m.appendChild(c);
-      }));
-      mBox.appendChild(m);
-    }
-    const box = document.getElementById('options'); box.innerHTML = '';
-    it.options.forEach((opt, i) => {
-      const b = document.createElement('button'); b.className = 'option-btn'; b.textContent = opt;
-      b.onclick = () => pick(i, b); box.appendChild(b);
-    });
-    Engine.clearFeedback();
+  while (wrongs.length < 3) { const r = Engine.randInt(1, 20); if (!wrongSet.has(r)) { wrongSet.add(r); wrongs.push(r); } }
+  const options = Engine.shuffle([answer, ...wrongs]);
+  const correctIdx = options.indexOf(answer);
+
+  const stage = document.getElementById('stage');
+  let html = '';
+  it.relations.forEach(rel => {
+    html += `<div class="balance-row">${renderPan(rel.left)}<span class="balance-eq">=</span>${renderPan(rel.right)}</div>`;
+  });
+  html += `<div class="balance-row">${renderPan(it.question.known)}<span class="balance-eq">=</span>
+    <div class="balance-pan" style="font-size:1.8rem;color:var(--primary);font-weight:800">?</div></div>`;
+  stage.innerHTML = html;
+
+  const opts = document.getElementById('options');
+  opts.className = 'options grid-4';
+  options.forEach((num, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn'; btn.textContent = num;
+    btn.onclick = () => {
+      if (S.answered) return; S.answered = true;
+      document.querySelectorAll('.option-btn').forEach(x => x.disabled = true);
+      const ok = i === correctIdx;
+      if (ok) btn.classList.add('correct');
+      else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[correctIdx].classList.add('correct'); }
+      Engine.feedback(ok ? '✅ درست!' : `❌ پاسخ درست: ${answer}`, ok);
+      after(ok);
+    };
+    opts.appendChild(btn);
+  });
+}
+function renderPan(item) {
+  let html = '<div class="balance-pan">';
+  for (let i = 0; i < item.count; i++) {
+    html += `<span class="balance-token">${Engine.renderShape(item.shape, '#4f7cff', 26)}</span>`;
   }
-  function pick(i, btn) {
-    if (S.answered) return; S.answered = true;
-    const it = S.pool[S.idx];
-    document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
-    const ok = i === it.answer;
-    if (ok) { btn.classList.add('correct'); S.score += 12 + S.adaptive.level * 4; S.streak++; }
-    else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[it.answer].classList.add('correct'); S.streak = 0; }
-    Engine.feedback((ok ? '✅ ' : '❌ پاسخ درست: ' + it.options[it.answer] + '. ') + (it.explain || ''), ok);
-    Engine.hud('score', S.score); Engine.hud('streak', S.streak + '🔥');
-    S.adaptive.record(ok); S.idx++; S.sessionDone++;
-    setTimeout(nextRound, 1800);
-  }
-  function finish() {
-    document.getElementById('prompt').textContent = `🎉 پایان جلسه! امتیاز: ${S.score}`;
-    document.getElementById('matrixBox').innerHTML = '';
-    document.getElementById('options').innerHTML = '';
-    Engine.progress(100);
-  }
-  init();
-  </script>
+  html += '</div>';
+  return html;
+}
+
+// ============ ARITHMETIC ============
+function renderArithmetic(it) {
+  const opts = document.getElementById('options');
+  opts.className = 'options';
+  it.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn'; btn.textContent = opt;
+    btn.onclick = () => {
+      if (S.answered) return; S.answered = true;
+      document.querySelectorAll('.option-btn').forEach(x => x.disabled = true);
+      const ok = i === it.answer;
+      if (ok) btn.classList.add('correct');
+      else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[it.answer].classList.add('correct'); }
+      Engine.feedback((ok?'✅ ':'❌ پاسخ: '+it.options[it.answer]+'. ') + (it.explain||''), ok);
+      after(ok);
+    };
+    opts.appendChild(btn);
+  });
+}
+
+function after(ok) {
+  S.adaptive.record(ok); S.idx++; S.done++;
+  setTimeout(next, 1600);
+}
+function finish() {
+  document.getElementById('prompt').textContent = '🎉 پایان!';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('options').innerHTML = '';
+  document.getElementById('badge').style.display = 'none';
+  Engine.progress(100);
+}
+init();
+</script>
 </body>
 </html>
