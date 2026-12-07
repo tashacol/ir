@@ -15,10 +15,25 @@ const Engine = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
-  const storage = {
-    get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
-  };
+  // نرمال‌سازی فارسی برای مقایسهٔ متنی
+  function normalizePersian(text) {
+    if (!text) return '';
+    return text
+      .replace(/ي/g, 'ی').replace(/ك/g, 'ک')
+      .replace(/\u200c/g, ' ')
+      .replace(/[ًٌٍَُِّْ]/g, '')
+      .replace(/[.,،؛:!؟?«»"']/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+  // تطبیق متنی با پشتیبانی از چند پاسخ جایگزین با "/"
+  function typedMatch(input, expected) {
+    const a = normalizePersian(input);
+    if (!a) return false;
+    const alts = expected.split('/').map(normalizePersian);
+    return alts.some(alt => alt === a || (alt.length > 3 && a.includes(alt)) || (a.length > 3 && alt.includes(a)));
+  }
 
   function hud(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
   function progress(pct) {
@@ -51,6 +66,5 @@ const Engine = (() => {
       return 'stay';
     }
   }
-
-  return { loadData, shuffle, sleep, randInt, storage, hud, progress, feedback, clearFeedback, Adaptive };
+  return { loadData, shuffle, sleep, randInt, normalizePersian, typedMatch, hud, progress, feedback, clearFeedback, Adaptive };
 })();
