@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>کارگاه نقشه — VSI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="game-container">
+    <header class="game-header">
+      <a href="index.html" class="back-link">← خانه</a>
+      <div class="stat"><span class="stat-label">سطح</span><span class="stat-value" id="level">1</span></div>
+      <div class="stat"><span class="stat-label">امتیاز</span><span class="stat-value" id="score">0</span></div>
+      <div class="stat"><span class="stat-label">زنجیره</span><span class="stat-value" id="streak">0</span></div>
+    </header>
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+    <div class="card">
+      <div class="prompt" id="prompt">در حال بارگذاری...</div>
+      <div id="matrixBox"></div>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback"></div>
+    </div>
+  </div>
+  <script src="engine.js"></script>
+  <script>
+  const S = { data: null, adaptive: null, score: 0, streak: 0, pool: [], idx: 0, answered: false, sessionTotal: 25, sessionDone: 0 };
+  const MAX_LEVEL = 10;
+
+  async function init() {
+    try {
+      S.data = await Engine.loadData('data/vsi.json');
+      S.adaptive = new Engine.Adaptive(1, MAX_LEVEL, 6);
+      nextRound();
+    } catch (e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+  }
+  function nextRound() {
+    if (S.sessionDone >= S.sessionTotal) return finish();
+    if (S.idx >= S.pool.length) {
+      S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
+      S.idx = 0;
+      if (S.pool.length === 0) { S.adaptive.level = Math.max(1, S.adaptive.level - 1); S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level)); S.idx = 0; }
+    }
+    render(S.pool[S.idx]);
+  }
+  function render(it) {
+    S.answered = false;
+    Engine.hud('level', S.adaptive.level);
+    Engine.progress((S.sessionDone / S.sessionTotal) * 100);
+    document.getElementById('prompt').textContent = it.prompt;
+    const mBox = document.getElementById('matrixBox'); mBox.innerHTML = '';
+    if (it.grid) {
+      const g = it.grid; const cols = g[0].length;
+      const m = document.createElement('div'); m.className = 'matrix';
+      m.style.gridTemplateColumns = `repeat(${cols},66px)`;
+      g.forEach(row => row.forEach(cell => {
+        const c = document.createElement('div');
+        c.className = 'matrix-cell' + (cell === '?' ? ' missing' : '');
+        c.textContent = cell;
+        m.appendChild(c);
+      }));
+      mBox.appendChild(m);
+    }
+    const box = document.getElementById('options'); box.innerHTML = '';
+    it.options.forEach((opt, i) => {
+      const b = document.createElement('button'); b.className = 'option-btn'; b.textContent = opt;
+      b.onclick = () => pick(i, b); box.appendChild(b);
+    });
+    Engine.clearFeedback();
+  }
+  function pick(i, btn) {
+    if (S.answered) return; S.answered = true;
+    const it = S.pool[S.idx];
+    document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
+    const ok = i === it.answer;
+    if (ok) { btn.classList.add('correct'); S.score += 12 + S.adaptive.level * 4; S.streak++; }
+    else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[it.answer].classList.add('correct'); S.streak = 0; }
+    Engine.feedback((ok ? '✅ ' : '❌ پاسخ درست: ' + it.options[it.answer] + '. ') + (it.explain || ''), ok);
+    Engine.hud('score', S.score); Engine.hud('streak', S.streak + '🔥');
+    S.adaptive.record(ok); S.idx++; S.sessionDone++;
+    setTimeout(nextRound, 1800);
+  }
+  function finish() {
+    document.getElementById('prompt').textContent = `🎉 پایان جلسه! امتیاز: ${S.score}`;
+    document.getElementById('matrixBox').innerHTML = '';
+    document.getElementById('options').innerHTML = '';
+    Engine.progress(100);
+  }
+  init();
+  </script>
+</body>
+</html>
