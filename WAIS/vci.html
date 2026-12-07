@@ -1,102 +1,130 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>بازار واژه‌ها — VCI</title>
-  <link rel="stylesheet" href="style.css">
-</head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>بازار واژه‌ها — VCI</title><link rel="stylesheet" href="style.css"></head>
 <body>
-  <div class="game-container">
-    <header class="game-header">
-      <a href="index.html" class="back-link">← خانه</a>
-      <div class="stat"><span class="stat-label">سطح</span><span class="stat-value" id="level">1</span></div>
-      <div class="stat"><span class="stat-label">امتیاز</span><span class="stat-value" id="score">0</span></div>
-      <div class="stat"><span class="stat-label">زنجیره</span><span class="stat-value" id="streak">0</span></div>
-    </header>
-    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
-    <div class="card">
-      <div class="prompt" id="prompt">در حال بارگذاری...</div>
-      <div class="options" id="options"></div>
-      <div class="feedback" id="feedback"></div>
-    </div>
-  </div>
-  <script src="engine.js"></script>
-  <script>
-  const S = { data: null, adaptive: null, score: 0, streak: 0, pool: [], idx: 0, answered: false, sessionTotal: 30, sessionDone: 0 };
-  const MAX_LEVEL = 10;
+<div class="game-shell">
+  <main class="card">
+    <div class="badge" id="badge" style="display:none"></div>
+    <div class="prompt" id="prompt">در حال بارگذاری...</div>
+    <div class="stage" id="stage"></div>
+    <div class="options" id="options"></div>
+    <div class="feedback" id="feedback"></div>
+  </main>
+  <footer class="footer-bar">
+    <a href="index.html" class="back-link">← خانه</a>
+    <div class="progress-bar"><div id="progress"></div></div>
+    <span>سطح <b class="stat" id="level">1</b></span>
+  </footer>
+</div>
+<script src="engine.js"></script>
+<script>
+const S = { data: null, adaptive: null, pool: [], idx: 0, done: 0, total: 30, answered: false, recall: null };
+const MAX_LEVEL = 10;
+const BADGE = { similarities:'شباهت‌ها', vocabulary:'واژگان', information:'اطلاعات', comprehension:'درک' };
 
-  async function init() {
-    try {
-      S.data = await Engine.loadData('data/vci.json');
-      S.adaptive = new Engine.Adaptive(1, MAX_LEVEL, 6);
-      nextRound();
-    } catch (e) {
-      document.getElementById('prompt').textContent = 'خطا: ' + e.message;
-    }
+async function init() {
+  try {
+    S.data = await Engine.loadData('data/vci.json');
+    S.adaptive = new Engine.Adaptive(1, MAX_LEVEL, 6);
+    next();
+  } catch(e) { document.getElementById('prompt').textContent = 'خطا: ' + e.message; }
+}
+function next() {
+  if (S.done >= S.total) return finish();
+  if (S.idx >= S.pool.length) {
+    S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
+    S.idx = 0;
+    if (!S.pool.length) { S.adaptive.level = Math.max(1, S.adaptive.level-1); S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level)); S.idx = 0; }
   }
-
-  function nextRound() {
-    if (S.sessionDone >= S.sessionTotal) return finish();
-    if (S.idx >= S.pool.length) {
-      S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
-      S.idx = 0;
-      if (S.pool.length === 0) {
-        S.adaptive.level = Math.max(1, S.adaptive.level - 1);
-        S.pool = Engine.shuffle(S.data.items.filter(it => it.level === S.adaptive.level));
-        S.idx = 0;
-      }
-    }
-    render(S.pool[S.idx]);
+  render(S.pool[S.idx]);
+}
+function render(it) {
+  S.answered = false;
+  Engine.hud('level', S.adaptive.level);
+  Engine.progress((S.done/S.total)*100);
+  Engine.clearFeedback();
+  document.getElementById('prompt').textContent = it.prompt;
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('options').innerHTML = '';
+  const b = document.getElementById('badge');
+  b.textContent = BADGE[it.type] || ''; b.style.display = 'inline-block';
+  if (it.type === 'vocabulary') renderRecall(it); else renderMcq(it);
+}
+function renderMcq(it) {
+  const box = document.getElementById('options');
+  box.className = 'options';
+  it.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn'; btn.textContent = opt;
+    btn.onclick = () => {
+      if (S.answered) return;
+      S.answered = true;
+      document.querySelectorAll('.option-btn').forEach(x => x.disabled = true);
+      const ok = i === it.answer;
+      if (ok) btn.classList.add('correct'); else { btn.classList.add('wrong'); document.querySelectorAll('.option-btn')[it.answer].classList.add('correct'); }
+      Engine.feedback((ok?'✅ ':'❌ پاسخ: '+it.options[it.answer]+'. ') + (it.explain||''), ok);
+      after(ok);
+    };
+    box.appendChild(btn);
+  });
+}
+function renderRecall(it) {
+  S.recall = { typed: '', revealed: false, timer: null };
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <div style="text-align:center">
+      <div class="recall-timer" id="rt">⏱ ۱۲ ثانیه فرصت دارید</div>
+      <input class="digit-input" id="ri" placeholder="پاسخ خود را بنویسید (اختیاری)..." autocomplete="off">
+      <button class="btn-primary" id="rs" style="margin-top:10px">نمایش پاسخ</button>
+      <div id="ra"></div>
+    </div>`;
+  const inp = document.getElementById('ri');
+  inp.focus();
+  inp.oninput = () => { S.recall.typed = inp.value; };
+  let t = 12;
+  S.recall.timer = setInterval(() => {
+    t--;
+    const el = document.getElementById('rt');
+    if (el) el.textContent = `⏱ ${t} ثانیه فرصت دارید`;
+    if (t <= 0) { clearInterval(S.recall.timer); if (!S.recall.revealed) reveal(it); }
+  }, 1000);
+  document.getElementById('rs').onclick = () => { clearInterval(S.recall.timer); if (!S.recall.revealed) reveal(it); };
+}
+function reveal(it) {
+  S.recall.revealed = true;
+  const typed = (S.recall.typed||'').trim();
+  const inp = document.getElementById('ri'); if (inp) inp.disabled = true;
+  const rt = document.getElementById('rt'); if (rt) rt.textContent = '';
+  const rs = document.getElementById('rs'); if (rs) rs.style.display = 'none';
+  const ra = document.getElementById('ra');
+  ra.innerHTML = `<div class="recall-answer">پاسخ صحیح: <strong>${it.answer}</strong></div>
+    ${it.explain?`<div style="text-align:center;font-size:.85rem;color:var(--text-muted);margin-top:6px">${it.explain}</div>`:''}
+    <div class="self-rate" id="sr"></div>`;
+  if (typed && Engine.typedMatch(typed, it.answer)) {
+    Engine.feedback('✅ پاسخ شما با پاسخ صحیح مطابقت داشت!', true);
+    after(true); return;
   }
-
-  function render(it) {
-    S.answered = false;
-    Engine.hud('level', S.adaptive.level);
-    Engine.progress((S.sessionDone / S.sessionTotal) * 100);
-    document.getElementById('prompt').textContent = it.prompt;
-    const box = document.getElementById('options');
-    box.innerHTML = '';
-    it.options.forEach((opt, i) => {
-      const b = document.createElement('button');
-      b.className = 'option-btn';
-      b.textContent = opt;
-      b.onclick = () => pick(i, b);
-      box.appendChild(b);
-    });
-    Engine.clearFeedback();
-  }
-
-  function pick(i, btn) {
-    if (S.answered) return;
-    S.answered = true;
-    const it = S.pool[S.idx];
-    document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
-    const ok = i === it.answer;
-    if (ok) {
-      btn.classList.add('correct');
-      S.score += 10 + S.adaptive.level * 3;
-      S.streak++;
-    } else {
-      btn.classList.add('wrong');
-      document.querySelectorAll('.option-btn')[it.answer].classList.add('correct');
-      S.streak = 0;
-    }
-    Engine.feedback((ok ? '✅ ' : '❌ پاسخ درست: ' + it.options[it.answer] + '. ') + (it.explain || ''), ok);
-    Engine.hud('score', S.score);
-    Engine.hud('streak', S.streak + '🔥');
-    S.adaptive.record(ok);
-    S.idx++;
-    S.sessionDone++;
-    setTimeout(nextRound, 1600);
-  }
-
-  function finish() {
-    document.getElementById('prompt').textContent = `🎉 پایان جلسه! امتیاز: ${S.score}`;
-    document.getElementById('options').innerHTML = '';
-    Engine.progress(100);
-  }
-  init();
-  </script>
+  const sr = document.getElementById('sr');
+  const yes = document.createElement('button'); yes.className='yes'; yes.textContent='✅ بلد بودم';
+  yes.onclick = () => { Engine.feedback('آفرین!', true); after(true); };
+  const no = document.createElement('button'); no.className='no'; no.textContent='❌ نمی‌دانستم';
+  no.onclick = () => { Engine.feedback('اشکالی ندارد — یاد می‌گیریم.', false); after(false); };
+  sr.appendChild(yes); sr.appendChild(no);
+}
+function after(ok) {
+  S.adaptive.record(ok);
+  S.idx++; S.done++;
+  setTimeout(next, 1400);
+}
+function finish() {
+  document.getElementById('prompt').textContent = '🎉 پایان این جلسه!';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('options').innerHTML = '';
+  document.getElementById('badge').style.display = 'none';
+  Engine.progress(100);
+}
+init();
+</script>
 </body>
 </html>
