@@ -2004,32 +2004,18 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- ========================== جاوااسکریپت ========================== -->
+  <!-- ========================== جاوااسکریپت امن و متصل به Code.gs ========================== -->
   <script>
-    /**
-     * تنظیمات مرکزی صفحه:
-     * - appsScriptUrl: آدرس Web App اسکریپت ثبت‌نام و پرداخت
-     * - loginUrl: لینک ورود به پنل دوره
-     * - introAudioUrl: مسیر فایل صوتی معرفی دوره
-     *
-     * مبلغ پرداخت و شناسه Google Sheets عمداً در این فایل قرار ندارند.
-     * مبلغ قطعی و شناسه شیت فقط در سمت سرور (Code.gs) نگهداری می‌شوند.
-     */
     const CONFIG = {
-      appsScriptUrl: "https://script.google.com/macros/s/AKfycbyrUKofWIlRDvWKJSqiJAzDhNZjlna_dtiCHJgTF9EGrgSMC3T8hU-_tQXGeDbQbKwt9A/exec",
       loginUrl: "https://tashacol.ir/doreha/quran/login.html",
-      introAudioUrl: "https://tashacol.ir/doreha/quran/mp3/Asli/moarefi.mp3"
+      introAudioUrl: "https://tashacol.ir/doreha/quran/mp3/Asli/moarefi.mp3",
+      // آدرس Web App مستقرشده در Google Apps Script:
+      googleSheetApiUrl: "https://script.google.com/macros/s/AKfycbyrUKofWIlRDvWKJSqiJAzDhNZjlna_dtiCHJgTF9EGrgSMC3T8hU-_tQXGeDbQbKwt9A/exec"
     };
 
-    /* اتصال همه دکمه‌ها و لینک‌های «ورود» به لینک مستقیم CONFIG.loginUrl */
+    /* اتصال لینک‌های ورود */
     document.querySelectorAll("[data-login-link]").forEach(link => {
       link.href = CONFIG.loginUrl || "#";
-      link.addEventListener("click", e => {
-        if (!CONFIG.loginUrl) {
-          e.preventDefault();
-          showToast("لینک صفحه ورود هنوز تنظیم نشده است.");
-        }
-      });
     });
 
     function toEnglishDigits(str = "") {
@@ -2046,9 +2032,7 @@
       if (/^(\d)\1{9}$/.test(code)) return false;
       const check = parseInt(code[9], 10);
       let sum = 0;
-      for (let i = 0; i < 9; i++) {
-        sum += parseInt(code[i], 10) * (10 - i);
-      }
+      for (let i = 0; i < 9; i++) sum += parseInt(code[i], 10) * (10 - i);
       const remainder = sum % 11;
       return remainder < 2 ? check === remainder : check === 11 - remainder;
     }
@@ -2066,70 +2050,10 @@
       toastTimer = setTimeout(() => toast.classList.remove("show"), 3000);
     }
 
-    function setAlert(elId, type, message) {
+    function setAlert(elId, type, htmlMessage) {
       const el = document.getElementById(elId);
       el.className = `form-alert show ${type}`;
-      el.textContent = String(message || "");
-    }
-
-    function setAlertWithLink(elId, type, message, linkText, href) {
-      const el = document.getElementById(elId);
-      el.className = `form-alert show ${type}`;
-      el.replaceChildren();
-
-      const messageNode = document.createElement("p");
-      messageNode.textContent = String(message || "");
-      el.appendChild(messageNode);
-
-      const link = document.createElement("a");
-      link.href = href;
-      link.className = "btn btn-primary btn-block";
-      link.style.marginTop = "12px";
-      link.textContent = linkText;
-      link.rel = "noopener noreferrer";
-      el.appendChild(link);
-    }
-
-    function setPaymentSuccessAlert(message, refId) {
-      const alert = document.getElementById("registerAlert");
-      alert.className = "form-alert show success";
-      alert.replaceChildren();
-
-      const messageNode = document.createElement("p");
-      messageNode.textContent = String(message || "پرداخت با موفقیت تأیید شد و ثبت‌نام شما تکمیل است.");
-      alert.appendChild(messageNode);
-
-      if (refId) {
-        const trackingNode = document.createElement("p");
-        trackingNode.style.marginTop = "6px";
-        trackingNode.textContent = "شماره پیگیری: " + String(refId);
-        alert.appendChild(trackingNode);
-      }
-
-      const courseLink = document.createElement("a");
-      courseLink.href = CONFIG.loginUrl;
-      courseLink.className = "btn btn-primary btn-block";
-      courseLink.style.marginTop = "14px";
-      courseLink.textContent = "ورود به دوره";
-      courseLink.rel = "noopener noreferrer";
-      alert.appendChild(courseLink);
-
-      document.getElementById("registerForm").style.display = "none";
-      const footerLink = document.querySelector("#registerModal .modal-footer-link");
-      if (footerLink) footerLink.style.display = "none";
-    }
-
-    function setAlreadyRegisteredAlert(message) {
-      setAlertWithLink(
-        "registerAlert",
-        "info",
-        message || "این کد ملی قبلاً در دوره ثبت‌نام شده است.",
-        "ورود به دوره",
-        CONFIG.loginUrl
-      );
-      document.getElementById("registerForm").style.display = "none";
-      const footerLink = document.querySelector("#registerModal .modal-footer-link");
-      if (footerLink) footerLink.style.display = "none";
+      el.innerHTML = htmlMessage;
     }
 
     function clearAlert(elId) {
@@ -2168,50 +2092,38 @@
     introAudio.addEventListener("loadedmetadata", () => {
       introDur.textContent = fmtTime(introAudio.duration);
     });
-
     introAudio.addEventListener("timeupdate", () => {
       if (introAudio.duration) {
         introSeek.value = (introAudio.currentTime / introAudio.duration) * 100;
         introCur.textContent = fmtTime(introAudio.currentTime);
       }
     });
-
     introAudio.addEventListener("play", () => {
       introPlayIcon.style.display = "none";
       introPauseIcon.style.display = "inline-block";
     });
-
     introAudio.addEventListener("pause", () => {
       introPlayIcon.style.display = "inline-block";
       introPauseIcon.style.display = "none";
     });
-
     introAudio.addEventListener("ended", () => {
       introPlayIcon.style.display = "inline-block";
       introPauseIcon.style.display = "none";
     });
-
     playIntroBtn.addEventListener("click", () => {
-      if (introAudio.paused) {
-        introAudio.play().catch(() => {});
-      } else {
-        introAudio.pause();
-      }
+      if (introAudio.paused) introAudio.play().catch(() => {});
+      else introAudio.pause();
     });
-
     introSeek.addEventListener("input", () => {
-      if (introAudio.duration) {
-        introAudio.currentTime = (introSeek.value / 100) * introAudio.duration;
-      }
+      if (introAudio.duration) introAudio.currentTime = (introSeek.value / 100) * introAudio.duration;
     });
-
     introSpeedBtn.addEventListener("click", () => {
       speedIdx = (speedIdx + 1) % speeds.length;
       introAudio.playbackRate = speeds[speedIdx];
       introSpeedBtn.textContent = `${speeds[speedIdx]}x`;
     });
 
-    /* ========================== آکاردئون سرفصل‌ها ========================== */
+    /* ========================== آکاردئون سرفصل‌ها و FAQ ========================== */
     const chapters = Array.from(document.querySelectorAll(".chapter"));
     chapters.forEach(chapter => {
       chapter.querySelector(".chapter-btn").addEventListener("click", () => {
@@ -2225,7 +2137,6 @@
       const allOpen = chapters.every(c => c.classList.contains("open"));
       toggleAllBtn.textContent = allOpen ? "بستن همه" : "باز کردن همه";
     }
-
     toggleAllBtn.addEventListener("click", () => {
       const allOpen = chapters.every(c => c.classList.contains("open"));
       chapters.forEach(c => c.classList.toggle("open", !allOpen));
@@ -2233,16 +2144,10 @@
     });
 
     document.querySelectorAll(".lesson-item").forEach(item => {
-      item.addEventListener("click", () => {
-        openModal("registerModal");
-      });
+      item.addEventListener("click", () => openModal("registerModal"));
     });
-
-    /* ========================== آکاردئون سوالات متداول ========================== */
     document.querySelectorAll(".faq-q").forEach(btn => {
-      btn.addEventListener("click", () => {
-        btn.closest(".faq-item").classList.toggle("open");
-      });
+      btn.addEventListener("click", () => btn.closest(".faq-item").classList.toggle("open"));
     });
 
     /* ========================== مودال ثبت‌نام ========================== */
@@ -2254,172 +2159,100 @@
         document.body.classList.add("modal-open");
       }
     }
-
     function closeAllModals() {
       document.querySelectorAll(".modal-backdrop").forEach(m => m.classList.remove("open"));
       document.body.classList.remove("modal-open");
     }
-
     document.querySelectorAll("[data-open-modal]").forEach(btn => {
       btn.addEventListener("click", e => {
         e.preventDefault();
         openModal(btn.getAttribute("data-open-modal"));
       });
     });
-
-    document.querySelectorAll("[data-close-modal]").forEach(btn => {
-      btn.addEventListener("click", closeAllModals);
+    document.querySelectorAll("[data-close-modal]").forEach(btn => btn.addEventListener("click", closeAllModals));
+    document.querySelectorAll(".modal-backdrop").forEach(b => {
+      b.addEventListener("click", e => { if (e.target === b) closeAllModals(); });
     });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeAllModals(); });
 
-    document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
-      backdrop.addEventListener("click", e => {
-        if (e.target === backdrop) closeAllModals();
-      });
-    });
-
-    document.addEventListener("keydown", e => {
-      if (e.key === "Escape") closeAllModals();
-    });
-
-    /* ========================== ارتباط امن با Apps Script ========================== */
-    async function apiCall(action, payload = {}) {
-      if (!CONFIG.appsScriptUrl || !/^https:\/\/script\.google\.com\/macros\/s\//.test(CONFIG.appsScriptUrl)) {
-        throw new Error("آدرس Web App اسکریپت ثبت‌نام تنظیم نشده است.");
-      }
-
-      const response = await fetch(CONFIG.appsScriptUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/plain;charset=utf-8"
-        },
-        body: JSON.stringify({
-          action: action,
-          ...payload
-        })
-      });
-
-      const responseText = await response.text();
-      let result;
-      try {
-        result = JSON.parse(responseText);
-      } catch (parseError) {
-        throw new Error("پاسخ سرور قابل‌خواندن نیست. تنظیمات انتشار Web App را بررسی کنید.");
-      }
-
-      if (!response.ok) {
-        throw new Error("ارتباط با سرور ثبت‌نام با خطا مواجه شد.");
-      }
-
-      return result;
-    }
-
-    function setRegisterButtonBusy(isBusy, label) {
-      const button = document.getElementById("registerSubmitBtn");
-      button.disabled = Boolean(isBusy);
-      button.textContent = label || (isBusy ? "در حال پردازش..." : "بررسی کد ملی و ادامه به درگاه پرداخت");
-      button.setAttribute("aria-busy", isBusy ? "true" : "false");
-    }
-
-    /* ========================== آغاز فرآیند ثبت‌نام ========================== */
-    document.getElementById("registerForm").addEventListener("submit", async event => {
-      event.preventDefault();
+    /* ========================== استعلام و اتصال امن به درگاه ========================== */
+    document.getElementById("registerForm").addEventListener("submit", async e => {
+      e.preventDefault();
       clearAlert("registerAlert");
 
-      const fullName = document.getElementById("regName").value.replace(/\s+/g, " ").trim();
+      const fullName = document.getElementById("regName").value.trim();
       const nationalCode = toEnglishDigits(document.getElementById("regNationalCode").value);
       const mobile = toEnglishDigits(document.getElementById("regMobile").value);
+      const btn = document.getElementById("registerSubmitBtn");
 
-      if (fullName.length < 3 || fullName.length > 100) {
-        setAlert("registerAlert", "error", "لطفاً نام و نام خانوادگی را به‌صورت کامل وارد کنید.");
-        return;
+      if (fullName.length < 3) {
+        return setAlert("registerAlert", "error", "لطفاً نام و نام خانوادگی خود را به صورت کامل وارد کنید.");
       }
-
       if (!isValidIranianNationalCode(nationalCode)) {
-        setAlert("registerAlert", "error", "کد ملی واردشده معتبر نیست. لطفاً کد ملی ۱۰ رقمی صحیح را وارد کنید.");
-        return;
+        return setAlert("registerAlert", "error", "کد ملی واردشده معتبر نیست. لطفاً یک کد ملی ۱۰ رقمی صحیح وارد کنید.");
       }
-
       if (!isValidIranianMobile(mobile)) {
-        setAlert("registerAlert", "error", "شماره موبایل معتبر نیست. شماره باید با 09 شروع شود و ۱۱ رقم داشته باشد.");
-        return;
+        return setAlert("registerAlert", "error", "شماره موبایل معتبر نیست.");
       }
 
-      setRegisterButtonBusy(true, "در حال بررسی کد ملی و ایجاد درخواست پرداخت...");
+      btn.disabled = true;
+      btn.textContent = "در حال بررسی کد ملی و اتصال به درگاه...";
 
       try {
-        // مرورگر فقط مشخصات لازم را ارسال می‌کند؛ مبلغ، تاریخ و شناسه شیت ارسال نمی‌شوند.
-        const result = await apiCall("startRegistration", {
-          fullName: fullName,
-          nationalCode: nationalCode,
-          mobile: mobile
+        // ۱) استعلام کد ملی (فقط true/false برمی‌گرداند)
+        const checkRes = await fetch(
+          `${CONFIG.googleSheetApiUrl}?action=check&nationalCode=${encodeURIComponent(nationalCode)}`
+        );
+        const checkData = await checkRes.json();
+
+        if (!checkData.ok) {
+          return setAlert("registerAlert", "error", checkData.message || "خطا در بررسی کد ملی.");
+        }
+
+        if (checkData.exists) {
+          return setAlert(
+            "registerAlert",
+            "info",
+            `این کد ملی قبلاً در دوره ثبت‌نام شده است و نیاز به پرداخت مجدد نیست. لطفاً از طریق <a href="${CONFIG.loginUrl}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
+          );
+        }
+
+        // ۲) درخواست لینک پرداخت از سمت سرور (بدون ارسال مبلغ از سمت کاربر)
+        const payRes = await fetch(CONFIG.googleSheetApiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "requestPayment",
+            fullName: fullName,
+            nationalCode: nationalCode,
+            mobile: mobile
+          })
         });
 
-        if (result.alreadyRegistered) {
-          setAlreadyRegisteredAlert(result.message);
-          return;
+        const payData = await payRes.json();
+
+        if (payData.exists) {
+          return setAlert(
+            "registerAlert",
+            "info",
+            `این کد ملی قبلاً در دوره ثبت‌نام شده است. لطفاً از طریق <a href="${CONFIG.loginUrl}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
+          );
         }
 
-        if (result.success && result.paymentUrl) {
-          setAlert("registerAlert", "info", "در حال انتقال امن به درگاه زرین‌پال...");
-          window.location.assign(result.paymentUrl);
-          return;
+        if (!payData.ok || !payData.paymentUrl) {
+          return setAlert("registerAlert", "error", payData.message || "خطا در دریافت لینک درگاه پرداخت.");
         }
 
-        setAlert("registerAlert", result.pendingPayment ? "info" : "error", result.message || "امکان ایجاد درخواست پرداخت وجود ندارد.");
-      } catch (error) {
-        setAlert("registerAlert", "error", error.message || "در ارتباط با سامانه ثبت‌نام خطایی رخ داد. لطفاً دوباره تلاش کنید.");
+        // هدایت مستقیم کاربر به درگاه پرداخت
+        window.location.href = payData.paymentUrl;
+
+      } catch (err) {
+        setAlert("registerAlert", "error", "در ارتباط با سرور خطایی رخ داد. لطفاً دوباره تلاش کنید.");
       } finally {
-        setRegisterButtonBusy(false);
+        btn.disabled = false;
+        btn.textContent = "بررسی کد ملی و ادامه به درگاه پرداخت";
       }
     });
-
-    /* ========================== بازگشت از درگاه و تأیید سمت سرور ========================== */
-    async function handlePaymentCallback() {
-      const url = new URL(window.location.href);
-      const authority = url.searchParams.get("Authority") || url.searchParams.get("authority");
-      const status = (url.searchParams.get("Status") || url.searchParams.get("status") || "").toUpperCase();
-
-      if (!authority) return;
-
-      // پارامترهای بازگشتی پاک می‌شوند تا با Refresh دوباره پردازش نشوند.
-      url.searchParams.delete("Authority");
-      url.searchParams.delete("authority");
-      url.searchParams.delete("Status");
-      url.searchParams.delete("status");
-      window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
-
-      openModal("registerModal");
-      clearAlert("registerAlert");
-
-      const form = document.getElementById("registerForm");
-      form.style.display = "block";
-      const footerLink = document.querySelector("#registerModal .modal-footer-link");
-      if (footerLink) footerLink.style.display = "block";
-
-      setRegisterButtonBusy(true, "در حال تأیید نتیجه پرداخت از زرین‌پال...");
-      setAlert("registerAlert", "info", "در حال بررسی نهایی تراکنش و ثبت اطلاعات ثبت‌نام...");
-
-      try {
-        // Status ارسالی مرورگر ملاک موفقیت نیست؛ سرور وضعیت را از خود زرین‌پال استعلام/Verify می‌کند.
-        const action = status && status !== "OK" ? "resolvePayment" : "verifyPayment";
-        const result = await apiCall(action, { authority: authority });
-
-        if (result.success) {
-          setPaymentSuccessAlert(result.message, result.refId);
-        } else if (result.alreadyRegistered) {
-          setAlreadyRegisteredAlert(result.message);
-        } else {
-          setAlert("registerAlert", result.pendingPayment ? "info" : "error", result.message || "پرداخت از سوی درگاه تأیید نشد.");
-        }
-      } catch (error) {
-        setAlert("registerAlert", "error", error.message || "در بررسی نتیجه پرداخت خطایی رخ داد. لطفاً صفحه را دوباره بارگذاری کنید.");
-      } finally {
-        setRegisterButtonBusy(false);
-      }
-    }
-
-    // اجرای بررسی Callback پس از آماده‌شدن اجزای صفحه
-    handlePaymentCallback();
   </script>
 </body>
 </html>
