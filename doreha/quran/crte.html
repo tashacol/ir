@@ -1,1 +1,121 @@
 
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>دریافت گواهی | آموزش ساده قرآن کریم</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Vazirmatn, Tahoma, sans-serif; line-height: 1.9; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; color: #fff; background: radial-gradient(circle at 50% 0%, #17624c, #0b3a2c 48%, #06231b); }
+  main { width: 100%; max-width: 420px; text-align: center; padding: 36px 24px; border: 1px solid #d6b25e; outline: 1px solid rgba(214,178,94,.4); outline-offset: 6px; border-radius: 6px; }
+  img { width: 84px; height: 84px; object-fit: contain; background: #fff; border-radius: 50%; padding: 9px; }
+  h1 { font-size: 22px; color: #f6e7bd; margin: 14px 0 24px; }
+  input, button, .btn { width: 100%; height: 52px; border-radius: 12px; font: inherit; text-align: center; margin-top: 12px; }
+  input { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.25); color: #fff; }
+  input::placeholder { color: rgba(255,255,255,.6); }
+  button, .btn { display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; cursor: pointer; font-weight: 700; text-decoration: none; color: #2b2005; background: linear-gradient(135deg, #f1d992, #c49a3d); }
+  button:disabled { opacity: .7; cursor: wait; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .spin { width: 18px; height: 18px; border: 2.5px solid rgba(0,0,0,.2); border-top-color: #2b2005; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #result { margin-top: 20px; }
+  dl { text-align: right; margin-bottom: 16px; }
+  dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(214,178,94,.25); }
+  dt { color: #f1d992; }
+  dd { font-weight: 700; text-align: left; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="https://tashacol.ir/tasavir/asli/icon-512.png" alt="آرم مؤسسه تعالی">
+  <h1>دریافت گواهی دوره</h1>
+  <form id="form" novalidate>
+    <input id="code" inputmode="numeric" maxlength="10" placeholder="کد ملی" aria-label="کد ملی" autocomplete="off">
+    <button id="submit" type="submit">بررسی اطلاعات</button>
+  </form>
+  <div id="result" aria-live="polite"></div>
+</main>
+<script>
+  // آدرس Web App اسکریپت گواهی
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw88MAQQLyHz7Hz4PX09LyF61G_FkfBhdVqfJckMiAoeUyOIxClga3RjkunC3SkV0xS/exec";
+  const PAGE_URL = "https://tashacol.ir/equran.html";
+
+  const form = document.getElementById("form");
+  const input = document.getElementById("code");
+  const button = document.getElementById("submit");
+  const result = document.getElementById("result");
+
+  const fa = v => String(v).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+  const en = v => String(v).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+
+  input.addEventListener("input", () => {
+    input.value = en(input.value).replace(/\D/g, "").slice(0, 10);
+    result.textContent = "";
+  });
+
+  function add(tag, text, parent = result) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  }
+
+  function addLink(code) {
+    const a = add("a", "دریافت گواهی");
+    a.className = "btn";
+    a.href = PAGE_URL + "?id=" + encodeURIComponent(code);
+  }
+
+  function show(data) {
+    result.textContent = "";
+    if (data.status === "waiting") {
+      const parts = [];
+      if (data.days) parts.push(fa(data.days) + " روز");
+      if (data.hours) parts.push(fa(data.hours) + " ساعت");
+      add("p", "دوره شما در " + parts.join(" و ") + " دیگر به اتمام می‌رسد.");
+    } else if (data.status === "issued") {
+      add("p", "گواهی صادر شده است. جهت دریافت روی دکمه بزنید.");
+      addLink(data.code);
+    } else if (data.status === "ready") {
+      const u = data.user;
+      const list = add("dl", "");
+      [["نام و نام خانوادگی", u.name], ["کد ملی", fa(u.code)], ["تاریخ شروع دوره", fa(u.startDate)],
+       ["تاریخ اتمام دوره", fa(u.endDate)], ["شماره گواهی", fa(u.number)], ["تاریخ صدور", fa(u.issueDate)]]
+        .forEach(([label, value]) => {
+          const row = add("div", "", list);
+          add("dt", label, row);
+          add("dd", value, row);
+        });
+      add("p", "شما می‌توانید گواهی دریافت کنید. جهت دریافت گواهی از طریق دکمه زیر اقدام نمایید.");
+      addLink(u.code);
+    } else {
+      add("p", data.message || "خطایی رخ داد.");
+    }
+  }
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (input.value.length !== 10) return show({ message: "کد ملی را ۱۰ رقمی وارد کنید." });
+    result.textContent = "";
+    button.disabled = true;
+    button.innerHTML = '<span class="spin"></span>در حال بررسی...';
+    try {
+      const res = await fetch(SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ code: input.value })
+      });
+      show(await res.json());
+    } catch (err) {
+      show({ message: "اتصال برقرار نشد. اینترنت را بررسی و دوباره تلاش کنید." });
+    } finally {
+      button.disabled = false;
+      button.textContent = "بررسی اطلاعات";
+    }
+  });
+</script>
+</body>
+</html>
