@@ -249,6 +249,12 @@
       to { transform: rotate(360deg); }
     }
 
+    @keyframes pulseSuccess {
+      0%   { box-shadow: 0 8px 20px rgba(0, 135, 90, 0.30); }
+      50%  { box-shadow: 0 8px 26px rgba(0, 168, 107, 0.52); }
+      100% { box-shadow: 0 8px 20px rgba(0, 135, 90, 0.30); }
+    }
+
     /* =====================================================================
        دکمه‌ها
     ===================================================================== */
@@ -265,6 +271,12 @@
       cursor: pointer;
       transition: var(--transition);
       white-space: nowrap;
+    }
+
+    .btn:disabled {
+      cursor: not-allowed;
+      transform: none !important;
+      opacity: 0.96;
     }
 
     .btn-primary {
@@ -287,6 +299,20 @@
     .btn-success:hover {
       transform: translateY(-2px);
       box-shadow: 0 12px 26px rgba(0, 135, 90, 0.38);
+    }
+
+    .btn-loading-success {
+      animation: pulseSuccess 1.6s ease-in-out infinite;
+    }
+
+    .btn-spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
     }
 
     .btn-gold {
@@ -2403,8 +2429,13 @@
         return setAlert("registerAlert", "error", "شماره موبایل معتبر نیست.");
       }
 
+      let redirecting = false;
+
+      // حالت ۱: بررسی کد ملی با لودینگ اسپینر داخل دکمه آبی
       btn.disabled = true;
-      btn.textContent = "در حال بررسی کد ملی و اتصال به درگاه...";
+      btn.classList.remove("btn-success", "btn-loading-success");
+      btn.classList.add("btn-primary");
+      btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>در حال بررسی کد ملی...</span>`;
 
       try {
         // ۱) استعلام کد ملی (فقط true/false برمی‌گرداند)
@@ -2424,6 +2455,11 @@
             `این کد ملی قبلاً در دوره ثبت‌نام شده است و نیاز به پرداخت مجدد نیست. لطفاً از طریق <a href="${CONFIG.loginUrl}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
           );
         }
+
+        // حالت ۲: کد ملی تأیید شد -> تغییر دکمه به رنگ سبز + لودینگ و متن انتقال به درگاه پرداخت
+        btn.classList.remove("btn-primary");
+        btn.classList.add("btn-success", "btn-loading-success");
+        btn.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span>کد ملی تأیید شد، در حال انتقال به درگاه پرداخت...</span>`;
 
         // ۲) درخواست لینک پرداخت از سمت سرور (بدون ارسال مبلغ از سمت کاربر)
         const payRes = await fetch(CONFIG.googleSheetApiUrl, {
@@ -2451,14 +2487,19 @@
           return setAlert("registerAlert", "error", payData.message || "خطا در دریافت لینک درگاه پرداخت.");
         }
 
-        // هدایت مستقیم کاربر به درگاه پرداخت
+        // هدایت مستقیم کاربر به درگاه پرداخت (دکمه تا زمان باز شدن درگاه سبز و در حال لودینگ می‌ماند)
+        redirecting = true;
         window.location.href = payData.paymentUrl;
 
       } catch (err) {
         setAlert("registerAlert", "error", "در ارتباط با سرور خطایی رخ داد. لطفاً دوباره تلاش کنید.");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "بررسی کد ملی و ادامه به درگاه پرداخت";
+        if (!redirecting) {
+          btn.disabled = false;
+          btn.classList.remove("btn-success", "btn-loading-success");
+          btn.classList.add("btn-primary");
+          btn.textContent = "بررسی کد ملی و ادامه به درگاه پرداخت";
+        }
       }
     });
   </script>
