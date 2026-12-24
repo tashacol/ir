@@ -1558,6 +1558,7 @@
       font-size: 0.88rem;
       color: var(--text);
       margin-bottom: 22px;
+      word-break: break-all;
     }
 
     .result-meta strong {
@@ -2177,6 +2178,8 @@
       googleSheetApiUrl: "https://script.google.com/macros/s/AKfycbyrUKofWIlRDvWKJSqiJAzDhNZjlna_dtiCHJgTF9EGrgSMC3T8hU-_tQXGeDbQbKwt9A/exec"
     };
 
+    const PENDING_PAY_KEY = "quran_pending_payment_redirect";
+
     /* اتصال لینک‌های ورود */
     document.querySelectorAll("[data-login-link]").forEach(link => {
       link.href = CONFIG.loginUrl || "#";
@@ -2188,6 +2191,30 @@
         .replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
         .replace(/\s+/g, "")
         .trim();
+    }
+
+    function escapeHtml(str = "") {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function safeFetchJson(url, options) {
+      const res = await fetch(url, options);
+      const rawText = await res.text();
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch (parseErr) {
+        throw new Error("INVALID_JSON_RESPONSE");
+      }
+      if (!data || typeof data !== "object") {
+        throw new Error("INVALID_JSON_RESPONSE");
+      }
+      return data;
     }
 
     function isValidIranianNationalCode(rawCode) {
@@ -2220,10 +2247,25 @@
       el.innerHTML = htmlMessage;
     }
 
+    function setSafeAlertText(elId, type, plainMessage) {
+      const el = document.getElementById(elId);
+      el.className = `form-alert show ${type}`;
+      el.textContent = plainMessage;
+    }
+
     function clearAlert(elId) {
       const el = document.getElementById(elId);
       el.className = "form-alert";
       el.innerHTML = "";
+    }
+
+    function resetRegisterButton() {
+      const btn = document.getElementById("registerSubmitBtn");
+      if (!btn) return;
+      btn.disabled = false;
+      btn.classList.remove("btn-success", "btn-loading-success");
+      btn.classList.add("btn-primary");
+      btn.textContent = "بررسی کد ملی و ادامه به درگاه پرداخت";
     }
 
     /* ========================== صوت معرفی دوره ========================== */
@@ -2341,6 +2383,26 @@
     });
     document.addEventListener("keydown", e => { if (e.key === "Escape") closeAllModals(); });
 
+    /* ========================== بازیابی دکمه پس از Back مرورگر (BFCache) ========================== */
+    window.addEventListener("pageshow", event => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const hasCallbackParams = urlParams.has("Authority") || urlParams.has("authority") || urlParams.has("Status") || urlParams.has("status");
+
+      if (event.persisted) {
+        resetRegisterButton();
+      }
+
+      try {
+        const hadPendingRedirect = sessionStorage.getItem(PENDING_PAY_KEY);
+        if (hadPendingRedirect && !hasCallbackParams) {
+          sessionStorage.removeItem(PENDING_PAY_KEY);
+          resetRegisterButton();
+          setSafeAlertText("registerAlert", "info", "پرداخت تکمیل نشد یا لغو شد. در صورت تمایل می‌توانید دوباره تلاش کنید.");
+          showToast("پرداخت تکمیل نشد. می‌توانید دوباره تلاش کنید.");
+        }
+      } catch (storageErr) {}
+    });
+
     /* ========================== بررسی بازگشت از درگاه در همین صفحه ========================== */
     window.addEventListener("DOMContentLoaded", async () => {
       const urlParams = new URLSearchParams(window.location.search);
@@ -2349,22 +2411,31 @@
 
       if (!authority && !status) return;
 
+      try {
+        sessionStorage.removeItem(PENDING_PAY_KEY);
+      } catch (storageErr) {}
+      resetRegisterButton();
+
       const contentEl = document.getElementById("paymentResultContent");
       openModal("paymentResultModal");
       window.history.replaceState({}, document.title, window.location.pathname);
 
       if (!authority || status !== "OK") {
+        const safeAuthorityHtml = authority
+          ? `<div class="result-meta">کد پیگیری (Authority): <strong>${escapeHtml(authority)}</strong></div>`
+          : "";
         contentEl.innerHTML = `
           <div class="result-icon err"><i class="fas fa-times"></i></div>
           <div class="result-title">پرداخت انجام نشد</div>
           <p class="result-desc">تراکنش توسط شما لغو شد یا در درگاه بانکی با خطا مواجه گردید. هیچ اطلاعاتی ثبت نشد.</p>
+          ${safeAuthorityHtml}
           <button type="button" class="btn btn-outline btn-block btn-lg" onclick="closeAllModals()">بازگشت به صفحه دوره</button>
         `;
         return;
       }
 
       try {
-        const res = await fetch(CONFIG.googleSheetApiUrl, {
+        const data = await safeFetchJson(CONFIG.googleSheetApiUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
@@ -2373,12 +2444,11 @@
             status: status
           })
         });
-        const data = await res.json();
 
         if (data.ok) {
           const metaParts = [];
-          if (data.nationalCode) metaParts.push(`کد ملی: <strong>${data.nationalCode}</strong>`);
-          if (data.refId) metaParts.push(`کد پیگیری: <strong>${data.refId}</strong>`);
+          if (data.nationalCode) metaParts.push(`کد ملی: <strong>${escapeHtml(data.nationalCode)}</strong>`);
+          if (data.refId) metaParts.push(`کد پیگیری: <strong>${escapeHtml(data.refId)}</strong>`);
           const metaHtml = metaParts.length ? `<div class="result-meta">${metaParts.join(" &nbsp;|&nbsp; ")}</div>` : "";
 
           contentEl.innerHTML = `
@@ -2386,24 +2456,35 @@
             <div class="result-title">تأیید ورود</div>
             <p class="result-desc">پرداخت شما با موفقیت تأیید شد و ثبت‌نام شما در دوره نهایی گردید. اکنون می‌توانید وارد دوره شوید.</p>
             ${metaHtml}
-            <a href="${CONFIG.loginUrl}" class="btn btn-success btn-block btn-lg">
+            <a href="${escapeHtml(CONFIG.loginUrl)}" class="btn btn-success btn-block btn-lg">
               <i class="fas fa-sign-in-alt"></i>
               ورود به دوره
             </a>
           `;
         } else {
+          const errMetaParts = [];
+          if (authority) errMetaParts.push(`Authority: <strong>${escapeHtml(authority)}</strong>`);
+          if (data.refId) errMetaParts.push(`کد پیگیری: <strong>${escapeHtml(data.refId)}</strong>`);
+          const errMetaHtml = errMetaParts.length ? `<div class="result-meta">${errMetaParts.join(" &nbsp;|&nbsp; ")}</div>` : "";
+          const safeMsg = escapeHtml(data.message || "پرداخت توسط درگاه تأیید نشد. در صورت کسر وجه، با پشتیبانی تماس بگیرید.");
+
           contentEl.innerHTML = `
             <div class="result-icon err"><i class="fas fa-times"></i></div>
             <div class="result-title">تأیید پرداخت ناموفق بود</div>
-            <p class="result-desc">${data.message || "پرداخت توسط درگاه تأیید نشد. در صورت کسر وجه، با پشتیبانی تماس بگیرید."}</p>
+            <p class="result-desc">${safeMsg}</p>
+            ${errMetaHtml}
             <button type="button" class="btn btn-outline btn-block btn-lg" onclick="closeAllModals()">بازگشت به صفحه دوره</button>
           `;
         }
       } catch (err) {
+        const catchMetaHtml = authority
+          ? `<div class="result-meta">کد پیگیری (Authority): <strong>${escapeHtml(authority)}</strong></div>`
+          : "";
         contentEl.innerHTML = `
           <div class="result-icon err"><i class="fas fa-exclamation-triangle"></i></div>
           <div class="result-title">خطا در ارتباط با سرور</div>
-          <p class="result-desc">امکان بررسی نهایی تراکنش وجود نداشت. لطفاً لحظاتی دیگر صفحه را بررسی کنید یا با پشتیبانی تماس بگیرید.</p>
+          <p class="result-desc">امکان بررسی نهایی تراکنش وجود نداشت. در صورت کسر وجه، کد پیگیری زیر را برای پشتیبانی ارسال کنید.</p>
+          ${catchMetaHtml}
           <button type="button" class="btn btn-outline btn-block btn-lg" onclick="closeAllModals()">بستن</button>
         `;
       }
@@ -2420,13 +2501,13 @@
       const btn = document.getElementById("registerSubmitBtn");
 
       if (fullName.length < 3) {
-        return setAlert("registerAlert", "error", "لطفاً نام و نام خانوادگی خود را به صورت کامل وارد کنید.");
+        return setSafeAlertText("registerAlert", "error", "لطفاً نام و نام خانوادگی خود را به صورت کامل وارد کنید.");
       }
       if (!isValidIranianNationalCode(nationalCode)) {
-        return setAlert("registerAlert", "error", "کد ملی واردشده معتبر نیست. لطفاً یک کد ملی ۱۰ رقمی صحیح وارد کنید.");
+        return setSafeAlertText("registerAlert", "error", "کد ملی واردشده معتبر نیست. لطفاً یک کد ملی ۱۰ رقمی صحیح وارد کنید.");
       }
       if (!isValidIranianMobile(mobile)) {
-        return setAlert("registerAlert", "error", "شماره موبایل معتبر نیست.");
+        return setSafeAlertText("registerAlert", "error", "شماره موبایل معتبر نیست.");
       }
 
       let redirecting = false;
@@ -2439,30 +2520,29 @@
 
       try {
         // ۱) استعلام کد ملی (فقط true/false برمی‌گرداند)
-        const checkRes = await fetch(
+        const checkData = await safeFetchJson(
           `${CONFIG.googleSheetApiUrl}?action=check&nationalCode=${encodeURIComponent(nationalCode)}`
         );
-        const checkData = await checkRes.json();
 
         if (!checkData.ok) {
-          return setAlert("registerAlert", "error", checkData.message || "خطا در بررسی کد ملی.");
+          return setSafeAlertText("registerAlert", "error", checkData.message || "خطا در بررسی کد ملی.");
         }
 
         if (checkData.exists) {
           return setAlert(
             "registerAlert",
             "info",
-            `این کد ملی قبلاً در دوره ثبت‌نام شده است و نیاز به پرداخت مجدد نیست. لطفاً از طریق <a href="${CONFIG.loginUrl}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
+            `این کد ملی قبلاً در دوره ثبت‌نام شده است و نیاز به پرداخت مجدد نیست. لطفاً از طریق <a href="${escapeHtml(CONFIG.loginUrl)}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
           );
         }
 
-        // حالت ۲: کد ملی تأیید شد -> تغییر دکمه به رنگ سبز + لودینگ و متن انتقال به درگاه پرداخت
+        // حالت ۲: کد ملی تأیید شد -> دکمه سبز با متن کوتاه و شکیل
         btn.classList.remove("btn-primary");
         btn.classList.add("btn-success", "btn-loading-success");
-        btn.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span>کد ملی تأیید شد، در حال انتقال به درگاه پرداخت...</span>`;
+        btn.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span>در حال انتقال به درگاه...</span>`;
 
         // ۲) درخواست لینک پرداخت از سمت سرور (بدون ارسال مبلغ از سمت کاربر)
-        const payRes = await fetch(CONFIG.googleSheetApiUrl, {
+        const payData = await safeFetchJson(CONFIG.googleSheetApiUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
@@ -2473,32 +2553,32 @@
           })
         });
 
-        const payData = await payRes.json();
-
         if (payData.exists) {
           return setAlert(
             "registerAlert",
             "info",
-            `این کد ملی قبلاً در دوره ثبت‌نام شده است. لطفاً از طریق <a href="${CONFIG.loginUrl}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
+            `این کد ملی قبلاً در دوره ثبت‌نام شده است. لطفاً از طریق <a href="${escapeHtml(CONFIG.loginUrl)}" style="text-decoration:underline;font-weight:800;">صفحه ورود</a> وارد شوید.`
           );
         }
 
         if (!payData.ok || !payData.paymentUrl) {
-          return setAlert("registerAlert", "error", payData.message || "خطا در دریافت لینک درگاه پرداخت.");
+          return setSafeAlertText("registerAlert", "error", payData.message || "خطا در دریافت لینک درگاه پرداخت.");
         }
 
-        // هدایت مستقیم کاربر به درگاه پرداخت (دکمه تا زمان باز شدن درگاه سبز و در حال لودینگ می‌ماند)
+        // ذخیره نشانه تلاش پرداخت تا اگر کاربر با Back برگشت، دکمه از حالت لودینگ خارج شود
+        try {
+          sessionStorage.setItem(PENDING_PAY_KEY, String(Date.now()));
+        } catch (storageErr) {}
+
+        // هدایت مستقیم کاربر به درگاه پرداخت
         redirecting = true;
         window.location.href = payData.paymentUrl;
 
       } catch (err) {
-        setAlert("registerAlert", "error", "در ارتباط با سرور خطایی رخ داد. لطفاً دوباره تلاش کنید.");
+        setSafeAlertText("registerAlert", "error", "در ارتباط با سرور خطایی رخ داد. لطفاً دوباره تلاش کنید.");
       } finally {
         if (!redirecting) {
-          btn.disabled = false;
-          btn.classList.remove("btn-success", "btn-loading-success");
-          btn.classList.add("btn-primary");
-          btn.textContent = "بررسی کد ملی و ادامه به درگاه پرداخت";
+          resetRegisterButton();
         }
       }
     });
