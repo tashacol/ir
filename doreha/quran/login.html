@@ -179,6 +179,10 @@
       outline: none;
     }
 
+    .auth-input + .auth-input {
+      margin-top: 12px;
+    }
+
     .auth-input::placeholder {
       color: rgba(255, 255, 255, 0.55);
     }
@@ -882,6 +886,58 @@
 
     .card.acc.open .practice-zoom-hint {
       display: inline-block;
+    }
+
+    /* بخش کشویی نکات خارج از درس (همیشه بسته در شروع) */
+    .card.acc.extra-acc {
+      border-color: rgba(196, 154, 61, 0.45);
+      background: #fffdf8;
+    }
+
+    .card.acc.extra-acc > .acc-btn {
+      background: #fcf8ee;
+      color: #6b4f12;
+    }
+
+    .card.acc.extra-acc.open > .acc-btn {
+      background: var(--gold-soft);
+      border-bottom-color: rgba(196, 154, 61, 0.3);
+    }
+
+    .extra-notice {
+      background: var(--gold-soft);
+      border: 1px solid rgba(196, 154, 61, 0.45);
+      border-right: 3.5px solid var(--gold);
+      border-radius: 10px;
+      padding: 10px 13px;
+      margin-bottom: 13px;
+      font-size: 0.84rem;
+      line-height: 1.85;
+      color: #5c4310;
+      font-weight: 600;
+    }
+
+    .extra-content {
+      font-size: 0.9rem;
+      line-height: 1.95;
+      color: var(--text);
+    }
+
+    .extra-content p {
+      margin-bottom: 10px;
+    }
+
+    .extra-content p:last-child {
+      margin-bottom: 0;
+    }
+
+    .extra-content ul {
+      padding-right: 18px;
+      margin: 6px 0 10px;
+    }
+
+    .extra-content li {
+      margin-bottom: 6px;
     }
 
     /* صوت جلسه */
@@ -1841,6 +1897,16 @@
           placeholder="کد ملی"
           aria-label="کد ملی"
         />
+        <input
+          type="text"
+          id="phoneInput"
+          class="auth-input"
+          inputmode="numeric"
+          maxlength="14"
+          autocomplete="tel"
+          placeholder="شماره تماس (09123456789)"
+          aria-label="شماره تماس"
+        />
         <div class="auth-error" id="authError"></div>
         <button type="submit" class="auth-btn" id="loginSubmitBtn">
           <span id="loginBtnText">ورود</span>
@@ -1997,6 +2063,27 @@
               <div class="practice-grid" id="practiceGrid"></div>
             </div>
           </section>
+
+          <!-- ۴. نکات خارج از درس (همیشه در ابتدا بسته است) -->
+          <section class="card acc extra-acc" id="extraNotesCard" aria-label="نکات خارج از درس" style="display:none;">
+            <button type="button" class="card-label acc-btn" aria-expanded="false">
+              <span class="card-label-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span id="extraNotesTitle">نکات خارج از درس (اختیاری)</span>
+              </span>
+              <span class="card-label-right">
+                <span class="card-label-sub">جهت مطالعه بیشتر</span>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+              </span>
+            </button>
+
+            <div class="acc-body">
+              <div class="extra-notice">
+                این بخش صرفاً جهت آشنایی با اصطلاحات تخصصی‌تر و برای علاقه‌مندان به مطالعه بیشتر آورده شده است و جزء مطالب اصلی درس نیست. چنانچه مطالعه این نکات ممکن است موجب سردرگمی شما شود، لطفاً با خیال راحت از آن عبور کنید.
+              </div>
+              <div class="extra-content" id="extraNotesBody"></div>
+            </div>
+          </section>
         </div>
 
         <!-- نمای انتظار (اگر هنوز حتی درس اول موعدش نرسیده باشد) -->
@@ -2125,6 +2212,11 @@
     const STORAGE_KEY = "quran_course_visited_v2";
     const USER_KEY = "quran_student_session_v1";
 
+    /* ابزارهای تبدیل اعداد (باید قبل از آرایه LESSONS تعریف شوند) */
+    const fa = n => String(n).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
+    const en = s => String(s || "").replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+    const pad2 = n => String(n).padStart(2, "0");
+
     const ORDINALS = [
       "",
       "اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم",
@@ -2137,7 +2229,7 @@
       { id: 2, short: "فصل ۲", title: "فصل دوم: تنوین و تشدید" },
       { id: 3, short: "فصل ۳", title: "فصل سوم: حروف ناخوانا و همزه وصل" },
       { id: 4, short: "فصل ۴", title: "فصل چهارم: حروف بدون علامت، حروف کوچک و مد" },
-      { id: 5, short: "فصل ۵", title: "فصل پنجم: التقاء ساکنین، قواعد وقف و حروف مقطعه" },
+      { id: 5, short: "فصل ۵", title: "فصل پنجم: برخورد تنوین با ساکن، قواعد وقف و حروف مقطعه" },
       { id: 6, short: "فصل ۶", title: "فصل ششم: مهارت نهایی روان‌خوانی" }
     ];
 
@@ -2145,8 +2237,8 @@
       {
         id: 1, ch: 1, title: "حروف عربی",
         content: `
-          <div class="rule">حروف عربی از نظر شکل مانند حروف فارسی هستند، اما ۴ حرف <strong class="hl">(پ، ژ، گ، چ)</strong> در زبان عربی وجود ندارد.</div>
-          <div class="sub">شکل حروف:</div>
+          <div class="rule">شکل حروف در قرآن مثل حروف فارسی است، فقط ۴ حرف فارسی <strong class="hl">(پ، ژ، گ، چ)</strong> در عربی وجود ندارد.</div>
+          <div class="sub">شکل ۲۸ حرف عربی:</div>
           <div class="letter-grid">
             ${["ء ا","ب","ت","ث","ج","ح","خ","د","ذ","ر","ز","س","ش","ص","ض","ط","ظ","ع","غ","ف","ق","ك","ل","م","ن","و","ه","ي"].map(x => `<div class="letter-cell">${x}</div>`).join("")}
           </div>
@@ -2154,13 +2246,17 @@
           <div class="letter-grid" style="grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));">
             ${["همزة / الف","باء","تاء","ثاء","جيم","حاء","خاء","دال","ذال","راء","زاء","سين","شين","صاد","ضاد","طاء","ظاء","عين","غين","فاء","قاف","كاف","لام","ميم","نون","واو","هاء","ياء"].map(x => `<div class="letter-cell name">${x}</div>`).join("")}
           </div>
-          <div class="tip"><strong>نکته:</strong> به تفاوت نوشتاری حرف <span class="quran hl" style="font-size:1.3rem;">ي</span> (بدون نقطه در پایان برخی کلمات قرآنی مانند <span class="quran" style="font-size:1.3rem;">فِي</span> / <span class="quran" style="font-size:1.3rem;">عَلَىٰ</span>) و حرف <span class="quran hl" style="font-size:1.3rem;">ك</span> در خط عثمان طه دقت کنید.</div>
+          <div class="tip"><strong>نکته:</strong> در خط قرآن، گاهی حرف <span class="quran hl" style="font-size:1.3rem;">ي</span> در آخر کلمه بدون نقطه می‌آید (مثل <span class="quran" style="font-size:1.3rem;">فِي</span> / <span class="quran" style="font-size:1.3rem;">عَلَىٰ</span>) و حرف «ک» به شکل <span class="quran hl" style="font-size:1.3rem;">ك</span> نوشته می‌شود.</div>
+        `,
+        extraNotes: `
+          <p>در الفبای عربی ۲۸ حرف اصلی وجود دارد که الف و همزه معمولاً با هم حساب می‌شوند: <strong>الف (<span class="quran">ا</span>)</strong> پایه کشش است و <strong>همزه (<span class="quran">ء</span>)</strong> صدایِ قطع‌شونده از گلو است.</p>
+          <p>همچنین در قرآن حرف <strong>ت</strong> گاهی در آخر کلمه به‌صورت گِرد (<span class="quran">ة</span> — تاء تأنیث مربوطه) نوشته می‌شود که روش خواندنش هنگام توقف در درس ۲۴ گفته شده است.</p>
         `
       },
       {
         id: 2, ch: 1, title: "حرکات اصلی",
         content: `
-          <p>برای اینکه بتوانیم حروف را بخوانیم از حرکات زیر استفاده می‌کنیم:</p>
+          <p>برای اینکه بتوانیم حروف را بخوانیم، از این ۳ علامتِ کوچک (حرکت) استفاده می‌کنیم:</p>
           <ul class="steps">
             <li><span class="step-badge">۱</span><strong>فتحه</strong> <span class="mark">ــَـ</span> مثل <span class="quran hl" style="font-size:1.38rem;">فَ</span> در <strong><span class="hl">فَ</span>رش</strong></li>
             <li><span class="step-badge">۲</span><strong>کسره</strong> <span class="mark">ــِـ</span> مثل <span class="quran hl" style="font-size:1.38rem;">خِ</span> در <strong><span class="hl">خِ</span>رس</strong></li>
@@ -2189,14 +2285,14 @@
             <span class="chip">حَـسَـنَ</span>
             <span class="chip">ذُكِـرَ</span>
           </div>
-          <div class="tip"><strong>دقت:</strong> حرکات اصلی کوتاه هستند و نباید کشیده تلفظ شوند. زمان ادای هر حرکت حدود یک شمارش کوتاه است.</div>
+          <div class="tip"><strong>یادتان باشد:</strong> هر سه حرکت کوتاه هستند و نباید صدایشان را بکشید.</div>
         `
       },
       {
         id: 3, ch: 1, title: "تلفظ فتحه",
         content: `
-          <p>در زبان عربی صدای <span class="mark">ــَـ</span> با فارسی فرق می‌کند.</p>
-          <div class="rule">اگر فتحه روی این <strong>۸ حرف</strong> باشد، صدای آن شبیه <strong>«آ» کوتاه</strong> است و <strong>کلفت</strong> تلفظ می‌شود؛ اما در بقیه حروف <strong>معمولی و نازک</strong> تلفظ می‌شود.</div>
+          <p>در قرآن، صدای فتحه <span class="mark">ــَـ</span> همیشه مثل فارسی نیست.</p>
+          <div class="rule">اگر فتحه روی این <strong>۸ حرف</strong> باشد، صدایش شبیه <strong>«آ» کوتاه</strong> است و <strong>پُر و کلفت</strong> خوانده می‌شود؛ اما روی بقیه حروف <strong>معمولی و نازک</strong> است.</div>
           <div class="letter-grid" style="grid-template-columns: repeat(8, minmax(0, 1fr));">
             ${["ص","ض","ط","ظ","غ","ق","خ","ر"].map(x => `<div class="letter-cell hl" style="font-size:1.5rem;">${x}</div>`).join("")}
           </div>
@@ -2223,16 +2319,19 @@
             <span class="chip"><span class="hl">ذَهَبَ</span></span>
             <span class="chip"><span class="hl">عَبَدَ</span></span>
           </div>
-          <div class="tip"><strong>نکته:</strong> برای اطلاعات بیشتر می‌توانید به حروف استعلا و تفخیم راء مراجعه کنید.</div>
+        `,
+        extraNotes: `
+          <p>در علم تجوید به ۷ حرف اول (<strong>خ، ص، ض، غ، ط، ق، ظ</strong> — معروف به «خُصَّ ضَغْطٍ قِظْ») <strong>حروف استعلا</strong> می‌گویند که همیشه درشت و کلفت تلفظ می‌شوند (تفخیم).</p>
+          <p>حرف <strong>راء (<span class="quran">ر</span>)</strong> جزء حروف استعلا نیست، اما وقتی فتحه یا ضمه داشته باشد (و در برخی حالات ساکن) مانند حروف استعلا کلفت و پُر خوانده می‌شود (<strong>تفخیم راء</strong>) و وقتی کسره داشته باشد نازک (ترقیق) خوانده می‌شود.</p>
         `
       },
       {
         id: 4, ch: 1, title: "تلفظ کسره و ضمه",
         content: `
-          <p>صدای <span class="mark">ــِـ</span> و <span class="mark">ــُـ</span> نیز در زبان عربی با فارسی تفاوت دارد (اما کوتاه هستند و نباید کشیده شوند):</p>
+          <p>صدای کسره <span class="mark">ــِـ</span> و ضمه <span class="mark">ــُـ</span> هم در عربی با فارسی فرق دارد؛ هر دو کوتاه هستند و نباید کشیده شوند:</p>
           <ul class="steps">
-            <li><span class="mark">ــِـ</span> صدایی شبیه به <strong class="hl">«ای» کوتاه</strong> دارد.</li>
-            <li><span class="mark">ــُـ</span> صدایی شبیه به <strong class="hl">«او» کوتاه</strong> دارد.</li>
+            <li><span class="mark">ــِـ</span> صدایی شبیه <strong class="hl">«ای» کوتاه</strong> دارد.</li>
+            <li><span class="mark">ــُـ</span> صدایی شبیه <strong class="hl">«او» کوتاه</strong> دارد.</li>
           </ul>
           <div class="sub">مثال‌های قرآنی کسره (ــِـ):</div>
           <div class="chips">
@@ -2259,8 +2358,8 @@
       {
         id: 5, ch: 1, title: "حرکات کشیده",
         content: `
-          <div class="rule">اگر بعد از <span class="mark">ــَـ</span> حرف <strong>الف</strong> باشد باید فتحه را بیشتر بکشیم؛ مثلاً در <span class="quran hl" style="font-size:1.4rem;">بَا</span> به اندازه دو فتحه می‌کشیم و نمی‌گوییم (<span class="quran" style="font-size:1.3rem;">بَ آ</span>). همین‌طور اگر بعد از <span class="mark">ــِـ</span> حرف <strong>یاء</strong> و بعد از <span class="mark">ــُـ</span> حرف <strong>واو</strong> باشد، هرکدام دو برابر کشیده می‌شوند.</div>
-          <div class="sub">ــَـ ا و ــَـٰ (فتحه کشیده):</div>
+          <div class="rule">هرگاه بعد از حرکت <span class="mark">ــَـ</span> حرف <strong>الف</strong> بیاید، صدایش را به اندازه دو تا فتحه می‌کشیم؛ مثلاً <span class="quran hl" style="font-size:1.4rem;">بَا</span> را یک‌تکه و کشیده می‌خوانیم، نه (<span class="quran" style="font-size:1.3rem;">بَ آ</span>).<br/>به همین شکل بعد از <span class="mark">ــِـ</span> حرف <strong>ياء</strong> و بعد از <span class="mark">ــُـ</span> حرف <strong>واو</strong>، حرکت را دو برابر می‌کشیم.</div>
+          <div class="sub">فتحه کشیده (ــَـ ا و ــَـٰ):</div>
           <div class="chips">
             <span class="chip"><span class="hl">قَا</span>لَ</span>
             <span class="chip"><span class="hl">كَا</span>نَ</span>
@@ -2274,8 +2373,8 @@
             <span class="chip"><span class="hl">طَا</span>عَةٌ</span>
             <span class="chip"><span class="hl">ذَٰ</span>لِكَ</span>
           </div>
-          <div class="tip"><strong>دقت:</strong> در مصحف عثمان طه، دو کلمه <span class="quran" style="font-size:1.4rem;">جَآءَ</span> و <span class="quran" style="font-size:1.4rem;">شَآءَ</span> به‌خاطر همزه بعد از الف علامت مدّ (<span class="quran">ــٓـ</span>) دارند و ۴ حرکت کشیده می‌شوند (درس ۲۱). همچنین الف در <span class="quran">مَٰلِكِ</span> و <span class="quran">ٱلصِّرَٰطَ</span> به‌شکل الف کوتاه (<span class="quran">ــٰـ</span>) نوشته می‌شود.</div>
-          <div class="sub">ــِـ ي (کسره کشیده):</div>
+          <div class="tip"><strong>دقت:</strong> روی <span class="quran" style="font-size:1.4rem;">جَآءَ</span> و <span class="quran" style="font-size:1.4rem;">شَآءَ</span> علامت مدّ (<span class="quran">ــٓـ</span>) آمده که یعنی باید بیشتر کشیده شوند (در درس ۲۱ می‌خوانید). همچنین الفِ <span class="quran">مَٰلِكِ</span> و <span class="quran">ٱلصِّرَٰطَ</span> به‌صورت یک خط ایستاده کوچک (<span class="quran">ــٰـ</span>) نوشته می‌شود.</div>
+          <div class="sub">کسره کشیده (ــِـ ي):</div>
           <div class="chips">
             <span class="chip"><span class="hl">فِي</span>هِ</span>
             <span class="chip">ٱلَّ<span class="hl">ذِي</span></span>
@@ -2289,7 +2388,7 @@
             <span class="chip">كَ<span class="hl">بِي</span>رًا</span>
             <span class="chip">بَ<span class="hl">صِي</span>رٌ</span>
           </div>
-          <div class="sub">ــُـ و (ضمه کشیده):</div>
+          <div class="sub">ضمه کشیده (ــُـ و):</div>
           <div class="chips">
             <span class="chip">يَ<span class="hl">قُو</span>لُ</span>
             <span class="chip">كَا<span class="hl">نُو</span>اْ</span>
@@ -2303,13 +2402,17 @@
             <span class="chip"><span class="hl">نُو</span>رٌ</span>
             <span class="chip"><span class="hl">طُو</span>بَىٰ</span>
           </div>
+        `,
+        extraNotes: `
+          <p>در اصطلاح تجوید، به این سه حرف کشیده (الف ماقبل مفتوح، واو ساکن ماقبل مضموم و یاء ساکن ماقبل مکسور) <strong>«حروف مدّی»</strong> و به کشش دو حرکتی آن‌ها <strong>«مدّ طبیعی / اصلی»</strong> می‌گویند.</p>
+          <p>الفِ ایستاده کوچک (<span class="quran">ــٰـ</span>) در اصطلاح رسم‌الخط به <strong>«الف خنجری»</strong> معروف است و از نظر کشش هیچ فرقی با الفِ قدبلند معمولی ندارد.</p>
         `
       },
       {
         id: 6, ch: 1, title: "ساکن",
         content: `
-          <div class="rule">به حرفی که هیچ حرکتی ندارد <strong>ساکن</strong> می‌گویند. در خط عثمان طه حرف ساکن با علامت <span class="mark mark-wide">ــۡـ</span> نشان داده می‌شود و به کمک حرف متحرک قبل از خود خوانده می‌شود.</div>
-          <p>مانند <strong class="hl">ر</strong> در <strong>فَ<span class="hl">ر</span>ش</strong> که به کمک <strong>فَ</strong> خوانده می‌شود. به حرف <span class="quran hl" style="font-size:1.4rem;">لۡ</span> در <span class="chip" style="padding:2px 12px;">مُ<span class="hl">لۡ</span>كُ</span> توجه کنید.</p>
+          <div class="rule">حرفی که هیچ حرکتی ندارد <strong>ساکن</strong> است. در قرآن عثمان طه، روی حرف ساکن علامتی شبیه سرِ کوچک حرف «ح» <span class="mark mark-wide">ــۡـ</span> گذاشته می‌شود و با کمک حرفِ حرکت‌دارِ قبل از خودش خوانده می‌شود.</div>
+          <p>مثل حرف <strong class="hl">ر</strong> در کلمه فارسی <strong>فَ<span class="hl">ر</span>ش</strong> که به کمک <strong>فَ</strong> خوانده می‌شود. به حرف <span class="quran hl" style="font-size:1.4rem;">لۡ</span> در <span class="chip" style="padding:2px 12px;">مُ<span class="hl">لۡ</span>كُ</span> نگاه کنید.</p>
           <div class="sub">مثال‌های قرآنی:</div>
           <div class="chips">
             <span class="chip">قَ<span class="hl">دۡ</span></span>
@@ -2326,17 +2429,21 @@
             <span class="chip">ٱ<span class="hl">سۡ</span>جُ<span class="hl">دۡ</span></span>
             <span class="chip">ٱ<span class="hl">لۡ</span>فَلَقِ</span>
           </div>
-          <div class="tip"><strong>نکته:</strong> نام علامت سکون در خط عثمان طه <span class="quran hl" style="font-size:1.5rem;">ــۡـ</span> <strong>«رأس‌الخاء»</strong> است (شبیه سرِ حرف «ح» یا «خ» کوچک) و با دایره‌ی کوچک (<span class="quran hl" style="font-size:1.5rem;">ــْـ</span>) که در درس ۱۱ می‌آموزید فرق دارد.</div>
+          <div class="tip"><strong>دقت کنید:</strong> علامت <span class="quran hl" style="font-size:1.5rem;">ــۡـ</span> با دایره‌ی کوچک (<span class="quran hl" style="font-size:1.5rem;">ــْـ</span>) که در درس ۱۱ می‌خوانید فرق دارد؛ دایره کوچک یعنی آن حرف اصلاً خوانده نمی‌شود.</div>
+        `,
+        extraNotes: `
+          <p>نام علمی علامت سکون <span class="quran">ــۡـ</span> در رسم‌الخط مدینه <strong>«رأس‌الخاء»</strong> است (گرفته شده از سرِ حرف خاء بدون نقطه، به نشانه «خفیف» بودن حرف ساکن).</p>
+          <p>همچنین در علم تجوید، سکون به دو نوع <strong>«سکون لازم»</strong> (جزو اصلی کلمه، مثل <span class="quran">قُلۡ</span>) و <strong>«سکون عارض»</strong> (سکونی که فقط به‌خاطر توقف در آخر آیه ایجاد می‌شود) تقسیم می‌شود.</p>
         `
       },
       {
         id: 7, ch: 2, title: "تنوین",
         content: `
-          <p>به <span class="mark">ــًـ</span> <span class="mark">ــٍـ</span> <span class="mark">ــٌـ</span> <strong>تنوین</strong> می‌گویند.</p>
+          <p>به علامت‌های دوتایی <span class="mark">ــًـ</span> <span class="mark">ــٍـ</span> <span class="mark">ــٌـ</span> <strong>تنوین</strong> می‌گویند.</p>
           <ul class="steps">
-            <li><span class="mark">ــًـ</span> ترکیبی از <strong>ــَـ + ن</strong> (نون ساکن) است.</li>
-            <li><span class="mark">ــٍـ</span> ترکیبی از <strong>ــِـ + ن</strong> است.</li>
-            <li><span class="mark">ــٌـ</span> ترکیبی از <strong>ــُـ + ن</strong> است.</li>
+            <li><span class="mark">ــًـ</span> یعنی صدای <strong>فتحه + ن</strong> (ـَن)</li>
+            <li><span class="mark">ــٍـ</span> یعنی صدای <strong>کسره + ن</strong> (ـِن)</li>
+            <li><span class="mark">ــٌـ</span> یعنی صدای <strong>ضمه + ن</strong> (ـُن)</li>
           </ul>
           <div class="pairs">
             <div class="pair"><span class="hl">حً</span><span class="arr">=</span><span class="res">حَ + ن = حَن</span></div>
@@ -2384,13 +2491,17 @@
             <span class="chip">رَحِي<span class="hl">مٌ</span></span>
             <span class="chip">قَدِي<span class="hl">رٌ</span></span>
           </div>
-          <div class="tip"><strong>نکته:</strong> در مصحف عثمان طه، وقتی دو خط تنوین دقیقاً هم‌تراز باشند نون تنوین آشکار خوانده می‌شود و وقتی کمی جابه‌جا (پله‌ای) باشند، حکم ادغام یا اخفا دارد (درس ۱۸).</div>
+          <div class="tip"><strong>نکته:</strong> شکل نوشتن تنوین‌ها در مصحف عثمان طه کمی با هم فرق دارد تا به ما بگوید نونِ آخرش را عادی بخوانیم یا مخفی کنیم (این را خیلی ساده در درس ۱۸ یاد می‌گیرید).</div>
+        `,
+        extraNotes: `
+          <p>در علم ضبط مصحف، به تنوینی که دو خط آن دقیقاً روی هم باشند <strong>«تنوین متراکب / متطابق»</strong> (نشانه اظهار) و به تنوینی که خطوطش کمی پله‌ای باشد <strong>«تنوین متتابع»</strong> (نشانه ادغام یا اخفاء) می‌گویند.</p>
+          <p>همچنین در تنوین ضمه، شکلِ «ضمه و نیم‌دایره معکوس بالایش» در اصطلاح عربی <strong>«ضمة ومقلوبها»</strong> (نشانه اظهار) و «دو واو کنار هم» نشانه ادغام یا اخفاء است.</p>
         `
       },
       {
         id: 8, ch: 2, title: "تشدید و شیوه خواندن حرف مشدّد",
         content: `
-          <div class="rule">به علامت <span class="mark mark-wide">ــّـ</span> <strong>تشدید</strong> می‌گویند که باعث می‌شود حرف مقداری با شدت تلفظ شود. حرف مشدّد در واقع دو حرف است: <strong>اولی ساکن</strong> و <strong>دومی متحرک</strong>.</div>
+          <div class="rule">به علامت <span class="mark mark-wide">ــّـ</span> <strong>تشدید</strong> می‌گویند. این علامت باعث می‌شود حرف با کمی فشار و سفت‌تر خوانده شود. حرف تشدیددار در اصل دو تا از یک حرف است: <strong>اولی ساکن و دومی حرکت‌دار</strong>.</div>
           <div class="pairs">
             <div class="pair"><span>قُـ<span class="hl">لَّ</span>ك</span><span class="arr">=</span><span class="res">قُـ<span class="hl">لۡ لَ</span>ك <small style="font-family:'Vazirmatn',sans-serif;font-size:0.75rem;color:var(--muted);">(مثال آموزشی)</small></span></div>
             <div class="pair"><span>لَعَ<span class="hl">لَّ</span>هُمۡ يَهۡتَدُونَ</span></div>
@@ -2412,13 +2523,16 @@
             <span class="chip">بِٱلۡحَ<span class="hl">قِّ</span></span>
             <span class="chip">تَ<span class="hl">تَّ</span>قُونَ</span>
           </div>
-          <div class="tip"><strong>دقت در تلاوت:</strong> اگر تشدید روی <strong>نون (<span class="quran hl" style="font-size:1.3rem;">نّ</span>)</strong> یا <strong>میم (<span class="quran hl" style="font-size:1.3rem;">مّ</span>)</strong> باشد (مانند <span class="quran" style="font-size:1.3rem;">إِنَّ</span> و <span class="quran" style="font-size:1.3rem;">ثُمَّ</span>)، صدای آن حدود دو حرکت از فضای بینی کشیده (غنه) می‌شود.</div>
+          <div class="tip"><strong>نکته:</strong> اگر تشدید روی <strong>نون (<span class="quran hl" style="font-size:1.3rem;">نّ</span>)</strong> یا <strong>میم (<span class="quran hl" style="font-size:1.3rem;">مّ</span>)</strong> باشد (مثل <span class="quran" style="font-size:1.3rem;">إِنَّ</span> و <span class="quran" style="font-size:1.3rem;">ثُمَّ</span>)، قبل از تمام شدنش صدایش را کمی از بینی بکشید.</div>
+        `,
+        extraNotes: `
+          <p>در تجوید به کشش صدا از فضای خیشوم (بینی) در حروف نون مشدّد (<span class="quran">نّ</span>) و میم مشدّد (<span class="quran">مّ</span>) <strong>«غُنّه»</strong> می‌گویند که زمان استاندارد آن دو حرکت است.</p>
         `
       },
       {
-        id: 9, ch: 3, title: "حروف ناخوانا ۱",
+        id: 9, ch: 3, title: "حروف ناخوانا ۱ (همزه روی حرف پایه)",
         content: `
-          <div class="rule">اگر همزه <span class="mark">ء</span> زیر یا روی حرفی (<strong>الف، واو یا یاء</strong>) باشد، <strong>آن حرف را نمی‌خوانیم</strong> و فقط خود همزه را می‌خوانیم.</div>
+          <div class="rule">اگر علامت همزه <span class="mark">ء</span> بالا یا زیر یکی از حرف‌های <strong>(ا، و، ی)</strong> بنشیند، <strong>آن حرف زیرین را اصلاً نمی‌خوانیم</strong> و فقط صدای خود همزه را می‌خوانیم.</div>
           <div class="chips">
             <span class="chip ayah">قَدۡ سَ<span class="hl">أَ</span>لَهَا قَوۡمٌ</span>
             <span class="chip ayah">وَإِذَا قُرِ<span class="hl">ئَ</span> ٱلۡقُرۡءَانُ</span>
@@ -2439,13 +2553,16 @@
             <span class="chip">ٱمۡرِ<span class="hl">ئٍ</span></span>
             <span class="chip">شَاطِ<span class="hl">ئِ</span></span>
           </div>
-          <div class="tip"><strong>دقت:</strong> در کلماتی مثل <span class="quran" style="font-size:1.4rem;">شَيۡءٍ</span> و <span class="quran" style="font-size:1.4rem;">ٱلۡقُرۡءَانُ</span> همزه به صورت مستقل نوشته شده و روی حرف پایه قرار نگرفته است.</div>
+          <div class="tip"><strong>دقت:</strong> در کلماتی مثل <span class="quran" style="font-size:1.4rem;">شَيۡءٍ</span> و <span class="quran" style="font-size:1.4rem;">ٱلۡقُرۡءَانُ</span> همزه تکیه‌گاه ندارد و روی خط نوشته شده است.</div>
+        `,
+        extraNotes: `
+          <p>در علم رسم‌الخط عربی به الف، واو و یائی که زیر همزه قرار می‌گیرند <strong>«کرسیِ همزه»</strong> می‌گویند. این کرسی‌ها صرفاً جایگاه نوشتاری همزه بر اساس حرکتِ همزه و حرف قبل از آن هستند و در تلفظ هیچ نقشی ندارند.</p>
         `
       },
       {
-        id: 10, ch: 3, title: "حروف ناخوانا ۲",
+        id: 10, ch: 3, title: "حروف ناخوانا ۲ (الف کوتاه روی حرف)",
         content: `
-          <div class="rule">اگر الف کوتاه <span class="mark mark-wide">ــٰـ</span> روی حرفی (مثل <strong>و</strong> یا <strong>ی</strong>) باشد، <strong>آن حرف را نمی‌خوانیم</strong> و فقط الف را می‌خوانیم.</div>
+          <div class="rule">اگر الفِ کوتاه <span class="mark mark-wide">ــٰـ</span> بالای حرفی (مثل <strong>و</strong> یا <strong>ی</strong>) بیاید، <strong>آن حرفِ زیرین را نمی‌خوانیم</strong> و فقط صدای الف («آ») را می‌خوانیم.</div>
           <div class="chips">
             <span class="chip ayah">إِذۡ قَالَ مُو<span class="hl">سَىٰ</span></span>
             <span class="chip ayah">وَٱلصَّ<span class="hl">لَوٰ</span>ةِ ٱلۡوُسۡ<span class="hl">طَىٰ</span></span>
@@ -2465,13 +2582,16 @@
             <span class="chip">تَوَ<span class="hl">لَّىٰ</span></span>
             <span class="chip">مَ<span class="hl">تَىٰ</span></span>
           </div>
-          <div class="tip"><strong>اشتباه رایج:</strong> کلمه <span class="quran" style="font-size:1.35rem;">ٱلصَّلَوٰةِ</span> را نباید با صدای «و» خواند! آن واو فقط کرسیِ الف کوتاه است و باید «اَصَّلاتِ» خوانده شود. همین قانون در <span class="quran" style="font-size:1.35rem;">ٱلزَّكَوٰةِ</span> و <span class="quran" style="font-size:1.35rem;">ٱلۡحَيَوٰةَ</span> هم برقرار است.</div>
+          <div class="tip"><strong>اشتباه رایج:</strong> کلمه <span class="quran" style="font-size:1.35rem;">ٱلصَّلَوٰةِ</span> را با صدای «و» نخوانید! آن واو فقط جای قرار گرفتن الفِ کوچک است و باید «اَصَّلاتِ» بخوانید. همین‌طور در <span class="quran" style="font-size:1.35rem;">ٱلزَّكَوٰةِ</span> («اَزَّکاتِ») و <span class="quran" style="font-size:1.35rem;">ٱلۡحَيَوٰةَ</span> («اَلۡحَیاتَ»).</div>
+        `,
+        extraNotes: `
+          <p>در رسم‌الخط عثمانی برخی واژه‌ها مانند <span class="quran">ٱلصَّلَوٰةِ</span>، <span class="quran">ٱلزَّكَوٰةِ</span> و <span class="quran">ٱلۡحَيَوٰةَ</span> به دلیل ریشه لغوی یا قرائت‌های قدیمی با پایه <strong>واو</strong> نوشته شده‌اند و سپس با گذاشتن الف خنجری (<span class="quran">ــٰـ</span>) روی واو، تلفظ صحیح الف نشان داده شده است.</p>
         `
       },
       {
-        id: 11, ch: 3, title: "حروف ناخوانا ۳",
+        id: 11, ch: 3, title: "حروف ناخوانا ۳ (علامت دایره کوچک)",
         content: `
-          <div class="rule">اگر علامت <strong>دایره کوچک</strong> <span class="mark mark-wide">ــْـ</span> روی حرفی واقع شود، آن حرف <strong>اصلاً خوانده نمی‌شود</strong> (نه در وصل و نه در وقف).</div>
+          <div class="rule">هرجا علامت <strong>دایره کوچک</strong> <span class="mark mark-wide">ــْـ</span> را روی حرفی دیدید، آن حرف <strong>اصلاً خوانده نمی‌شود</strong> (نه در وسط جمله و نه وقتی آخر آیه می‌ایستید).</div>
           <div class="chips">
             <span class="chip ayah">وَلَا تَكُونُو<span class="hl">اْ</span> كَٱلَّذِينَ قَالُو<span class="hl">اْ</span></span>
             <span class="chip ayah">حَٰفِظُو<span class="hl">اْ</span> عَلَى ٱلصَّلَوَٰتِ وَقُومُو<span class="hl">اْ</span> لِلَّهِ قَٰنِتِينَ</span>
@@ -2491,17 +2611,20 @@
             <span class="chip">ثَمُودَ<span class="hl">اْ</span></span>
             <span class="chip">قَوَارِيرَ<span class="hl">اْ</span></span>
           </div>
-          <div class="tip"><strong>نکته:</strong> نام این علامت در خط عثمان طه <span class="quran hl" style="font-size:1.5rem;">ــْـ</span> <strong>«صفر مستدیر»</strong> است (حرف کاملاً ناخوانا) و نباید آن را با علامت <span class="quran hl" style="font-size:1.5rem;">ــۡـ</span> (رأس‌الخاء / سکون واقعی) اشتباه گرفت.</div>
+          <div class="tip"><strong>دقت:</strong> شکل دایره کوچک (<span class="quran hl" style="font-size:1.5rem;">ــْـ</span>) را با علامت ساکن (<span class="quran hl" style="font-size:1.5rem;">ــۡـ</span>) اشتباه نگیرید: ساکن روی حرف خوانده می‌شود، اما دایره کوچک یعنی آن حرف را کامل نادیده بگیرید.</div>
+        `,
+        extraNotes: `
+          <p>نام علمی این دایره کوچک در ضبط مصحف مدینه <strong>«صفر مستدیر»</strong> است و همیشه بر حروفِ زائدِ کتابتی (مثل واو الف جمع در افعال یا واو اضافه در <span class="quran">أُوْلَـٰٓئِكَ</span> و الف اضافه در <span class="quran">مِاْئَةَ</span>) گذاشته می‌شود تا نشان دهد در وصل و وقف ساقط هستند.</p>
         `
       },
       {
-        id: 12, ch: 3, title: "حروف ناخوانا ۴",
+        id: 12, ch: 3, title: "حروف ناخوانا ۴ (دایره کشیده)",
         content: `
-          <div class="rule">اگر علامت <strong>دایره کشیده (بیضی ایستاده)</strong> <span class="mark mark-wide">ــ۠ـ</span> روی الف باشد، در <strong>حال وصل</strong> نباید الف را بخوانیم؛ اما اگر روی آن کلمه <strong>وقف</strong> کنیم، الف خوانده می‌شود.</div>
+          <div class="rule">اگر علامت <strong>دایره کشیده</strong> <span class="mark mark-wide">ــ۠ـ</span> روی الف بود: وقتی دارید جمله را <strong>ادامه می‌دهید (وصل)</strong> الف را نخوانید؛ اما اگر همان‌جا <strong>توقف (وقف)</strong> کردید، الف را بخوانید.</div>
           <div class="chips">
-            <span class="chip ayah">قَالَ أَنَ<span class="hl">ا۠</span> خَيۡرٌ مِّنۡهُ خَلَقۡتَنِي مِن نَّارٍ وَخَلَقۡتَهُۥ مِن طِينٍ</span>
+            <span class="chip ayah">قَالَ أَنَ<span class="hl">ا۠</span> خَيۡرٞ مِّنۡهُ خَلَقۡتَنِي مِن نَّارٍ وَخَلَقۡتَهُۥ مِن طِينٍ</span>
           </div>
-          <div class="sub">مثال‌های قرآنی (الألفات السبع):</div>
+          <div class="sub">همه مثال‌های قرآنی این علامت:</div>
           <div class="chips">
             <span class="chip">أَنَ<span class="hl">ا۠</span> رَبُّكُمُ</span>
             <span class="chip">لَّـٰكِنَّ<span class="hl">ا۠</span></span>
@@ -2510,34 +2633,41 @@
             <span class="chip">ٱلسَّبِيلَ<span class="hl">ا۠</span></span>
             <span class="chip">قَوَارِيرَ<span class="hl">ا۠</span></span>
           </div>
-          <div class="tip"><strong>نکته:</strong> نام این علامت در خط عثمان طه <span class="quran hl" style="font-size:1.5rem;">ــ۠ـ</span> <strong>«صفر مستطیل قائم»</strong> است. در سوره انسان آیه ۱۵ <span class="quran" style="font-size:1.4rem;">قَوَارِيرَا۠</span> دارای صفر مستطیل است (در وقف خوانده می‌شود) و در آیه ۱۶ <span class="quran" style="font-size:1.4rem;">قَوَارِيرَاْ</span> دارای صفر مستدیر است (در وصل و وقف خوانده نمی‌شود). کلمه <span class="quran" style="font-size:1.4rem;">سَلَٰسِلَاْ</span> (انسان ۴) نیز در وصل بی‌الف و در وقف به دو صورت (با الف یا بی‌الف) خوانده می‌شود.</div>
+          <div class="tip"><strong>نکته:</strong> در سوره انسان آیه ۱۵ <span class="quran" style="font-size:1.4rem;">قَوَارِيرَا۠</span> دایره کشیده دارد (اگر بایستید الف خوانده می‌شود) و درست در آیه بعدی‌اش (آیه ۱۶) <span class="quran" style="font-size:1.4rem;">قَوَارِيرَاْ</span> دایره کوچک دارد (هیچ‌وقت خوانده نمی‌شود).</div>
+        `,
+        extraNotes: `
+          <p>نام این علامت در علم ضبط <strong>«صفر مستطیل قائم»</strong> است و موارد آن در قرآن به <strong>«الألفات السبع»</strong> (هفت الف معروف: <span class="quran">أَنَا۠</span>، <span class="quran">لَّـٰكِنَّا۠</span>، <span class="quran">ٱلظُّنُونَا۠</span>، <span class="quran">ٱلرَّسُولَا۠</span>، <span class="quran">ٱلسَّبِيلَا۠</span>، <span class="quran">قَوَارِيرَا۠</span> در سوره انسان ۱۵ و کلمه <span class="quran">سَلَٰسِلَاْ</span> در انسان ۴) مشهورند.</p>
+          <p>کلمه <span class="quran">سَلَٰسِلَاْ</span> (انسان آیه ۴) در حال وصل بی‌الف خوانده می‌شود و در حال وقف به هر دو صورت (با الف یا بدون الف) جایز است.</p>
         `
       },
       {
-        id: 13, ch: 3, title: "حروف ناخوانا ۵",
+        id: 13, ch: 3, title: "حروف ناخوانا ۵ (الف بعد از تنوین)",
         content: `
-          <div class="rule">الفی که بعد از تنوین <span class="mark">ــًـ</span> می‌آید، در <strong>حال وصل</strong> خوانده نمی‌شود.</div>
-          <div class="sub">مثال‌های قرآنی:</div>
+          <div class="rule">الفی که بعد از تنوین فتحه <span class="mark">ــًـ</span> می‌آید، وقتی می‌خواهید عبارت را <strong>ادامه دهید (وصل)</strong> خوانده نمی‌شود.</div>
+          <div class="sub">مثال‌های قرآنی در حال وصل:</div>
           <div class="chips">
-            <span class="chip ayah">نَعِيمً<span class="hl">ا</span> وَمُلۡكً<span class="hl">ا</span></span>
-            <span class="chip ayah">شَرَابً<span class="hl">ا</span> طَهُورً<span class="hl">ا</span></span>
-            <span class="chip ayah">مُسۡتَقَرًّ<span class="hl">ا</span> وَمُقَامً<span class="hl">ا</span></span>
-            <span class="chip ayah">يَوۡمَئِذٍ خَيۡرٌ مُّسۡتَقَرًّ<span class="hl">ا</span> وَأَحۡسَنُ مَقِيلً<span class="hl">ا</span></span>
-            <span class="chip">عَلِيمً<span class="hl">ا</span> حَكِيمً<span class="hl">ا</span></span>
-            <span class="chip">غَفُورً<span class="hl">ا</span> رَّحِيمً<span class="hl">ا</span></span>
-            <span class="chip">سَمِيعً<span class="hl">ا</span> بَصِيرً<span class="hl">ا</span></span>
+            <span class="chip ayah">نَعِيمٗ<span class="hl">ا</span> وَمُلۡكًا</span>
+            <span class="chip ayah">شَرَابٗ<span class="hl">ا</span> طَهُورًا</span>
+            <span class="chip ayah">مُسۡتَقَرّٗ<span class="hl">ا</span> وَمُقَامًا</span>
+            <span class="chip ayah">يَوۡمَئِذٍ خَيۡرٞ مُّسۡتَقَرّٗ<span class="hl">ا</span> وَأَحۡسَنُ مَقِيلًا</span>
+            <span class="chip">عَلِيمً<span class="hl">ا</span> حَكِيمًا</span>
+            <span class="chip">غَفُورٗ<span class="hl">ا</span> رَّحِيمًا</span>
+            <span class="chip">سَمِيعً<span class="hl">ا</span> بَصِيرًا</span>
             <span class="chip">كَثِيرً<span class="hl">ا</span></span>
           </div>
-          <div class="tip"><strong>یادآوری:</strong> حکم خواندن این الف هنگام <strong>وقف</strong> را در درس ۲۴ (شیوه وقف) خواهید آموخت که تبدیل به مدّ عوض (الف کشیده دو حرکتی) می‌شود.</div>
+          <div class="tip"><strong>یادآوری:</strong> اگر بخواهید روی این کلمه <strong>توقف (وقف)</strong> کنید، دیگر نون خوانده نمی‌شود و همان الف به اندازه دو حرکت کشیده می‌شود (در درس ۲۴ با آن آشنا می‌شوید).</div>
+        `,
+        extraNotes: `
+          <p>تبدیل تنوین فتحه به الف کشیده (۲ حرکت) هنگام وقف، در تجوید <strong>«مدّ عِوَض»</strong> نام دارد و تنها استثنای آن تاء گرد (<span class="quran">ة</span>) است که روی آن با «هاء ساکن» وقف می‌شود.</p>
         `
       },
       {
-        id: 14, ch: 3, title: "حروف ناخوانا ۶",
+        id: 14, ch: 3, title: "حروف ناخوانا ۶ (یاء بعد از تنوین)",
         content: `
-          <div class="rule">یائی (<span class="quran" style="font-size:1.3rem;">ى</span>) که در آخر کلمه و بعد از تنوین فتحه <span class="mark">ــًـ</span> واقع می‌شود، در <strong>حال وصل</strong> خوانده نمی‌شود.</div>
+          <div class="rule">حرف «ی» بدون نقطه (<span class="quran" style="font-size:1.3rem;">ى</span>) که در آخر کلمه و بعد از تنوین فتحه <span class="mark">ــًـ</span> می‌آید، وقتی دارید جمله را <strong>ادامه می‌دهید (وصل)</strong> خوانده نمی‌شود.</div>
           <div class="sub">مثال‌های قرآنی:</div>
           <div class="chips">
-            <span class="chip ayah">فِيهِۛ هُدً<span class="hl">ى</span> لِّلۡمُتَّقِينَ</span>
+            <span class="chip ayah">فِيهِۛ هُدٗ<span class="hl">ى</span> لِّلۡمُتَّقِينَ</span>
             <span class="chip">فَتً<span class="hl">ى</span></span>
             <span class="chip">ضُحً<span class="hl">ى</span></span>
             <span class="chip">عَمً<span class="hl">ى</span></span>
@@ -2549,13 +2679,16 @@
             <span class="chip">قُرً<span class="hl">ى</span></span>
             <span class="chip">مَثۡوً<span class="hl">ى</span></span>
           </div>
-          <div class="tip"><strong>نکته تکمیلی:</strong> اگر بخواهیم روی این کلمات <strong>وقف</strong> کنیم (مطابق درس ۲۴)، تنوین فتحه تبدیل به یک الف دو حرکتی می‌شود (مثلاً <span class="quran" style="font-size:1.3rem;">هُدًى</span> ← «هُدا»).</div>
+          <div class="tip"><strong>نکته:</strong> اگر بخواهیم روی این کلمات <strong>توقف (وقف)</strong> کنیم، مثل درس قبل صدای تنوین تبدیل به «آ» کشیده می‌شود (مثلاً <span class="quran" style="font-size:1.3rem;">هُدًى</span> ← «هُدا»).</div>
+        `,
+        extraNotes: `
+          <p>این «یاء» بی‌نقطه در پایان اسم مقصور (<strong>الف مقصوره</strong>) هنگام وقف به تنوین فتحه همانند الف عمل کرده و به صورت <strong>مدّ عوض</strong> (۲ حرکت) خوانده می‌شود.</p>
         `
       },
       {
         id: 15, ch: 3, title: "همزه وصل",
         content: `
-          <div class="rule">اگر الف به صورت <span class="mark">ٱ</span> نوشته شود، در وسط عبارت خوانده نمی‌شود و حرف قبل به بعدش وصل می‌شود؛ مگر اینکه بخواهیم از خود آن الف شروع کنیم که در آن صورت خوانده می‌شود.</div>
+          <div class="rule">هرگاه الف با علامت کوچکِ بالای سرش به صورت <span class="mark">ٱ</span> نوشته شده باشد، در وسط عبارت <strong>خوانده نمی‌شود</strong> و حرف قبلی مستقیم به حرف بعدی می‌چسبد؛ فقط اگر بخواهید قرائت را از اول خود آن کلمه شروع کنید، آن وقت خوانده می‌شود.</div>
           <div class="chips">
             <span class="chip ayah">وَ<span class="hl">ٱ</span>لۡقَمَرِ إِذَا <span class="hl">ٱ</span>تَّسَقَ</span>
             <span class="chip ayah">تُبَدَّلُ <span class="hl">ٱ</span>لۡأَرۡضُ غَيۡرَ <span class="hl">ٱ</span>لۡأَرۡضِ وَ<span class="hl">ٱ</span>لسَّمَٰوَٰتُۖ</span>
@@ -2572,16 +2705,19 @@
             <span class="chip">وَ<span class="hl">ٱ</span>سۡتَغۡفِرۡ</span>
             <span class="chip">مِنَ <span class="hl">ٱ</span>لۡجِنَّةِ وَ<span class="hl">ٱ</span>لنَّاسِ</span>
           </div>
-          <div class="tip"><strong>شناخت ظاهری در مصحف عثمان طه:</strong> علامت کوچک <span class="quran hl" style="font-size:1.35rem;">ص</span> بالای الف (<span class="quran hl" style="font-size:1.35rem;">ٱ</span>) نشانه «وصل» است و یادآوری می‌کند که در ادامه جمله نباید خوانده شود.</div>
+          <div class="tip"><strong>نشانه خیلی واضح:</strong> آن علامت کوچک شبیه «ص» (<span class="quran hl" style="font-size:1.35rem;">ٱ</span>) یعنی در میانه خواندن از روی این الف رد شو و وصل کن.</div>
+        `,
+        extraNotes: `
+          <p>الفِ <span class="quran">ٱ</span> در اصطلاح تجوید و صرف <strong>«همزه وصل»</strong> نام دارد و در مقابل آن <strong>«همزه قطع»</strong> (مثل <span class="quran">أَ</span>، <span class="quran">إِ</span>، <span class="quran">أُ</span>) قرار دارد که همیشه چه در ابتدا و چه در وسط جمله خوانده می‌شود. علامت کوچک بالای الف، سرِ حرف «صاد» برگرفته از کلمه <strong>«صِلْ»</strong> (وصل کن) است.</p>
         `
       },
       {
         id: 16, ch: 3, title: "شروع از همزه وصل",
         content: `
-          <p>هنگام شروع از <span class="mark">ٱ</span> باید به الف حرکت دهیم: <span class="chip" style="padding:2px 12px;"><span class="hl">ٱ</span>لَّذِينَ هُمۡ فِي صَلَاتِهِمۡ…</span></p>
+          <p>اگر خواستید خواندن را از کلمه‌ای که اولش <span class="mark">ٱ</span> دارد شروع کنید (مثلاً اول آیه باشد یا بعد از نفس کشیدن)، باید به آن الف حرکت بدهید:</p>
           <ul class="steps">
             <li>
-              <span class="step-badge">۱</span>اگر کلمه <strong>«ال»</strong> دارد، <strong>فتحه</strong> می‌دهیم:
+              <span class="step-badge">۱</span>اگر کلمه با <strong>«ال»</strong> شروع شود، با <strong>فتحه («اَ»)</strong> شروع می‌کنیم:
               <div class="pairs">
                 <div class="pair"><span><span class="hl">ٱ</span>لۡحَمۡدُ</span><span class="arr">←</span><span class="res"><span class="hl">اَ</span>لۡحَمۡدُ</span></div>
                 <div class="pair"><span><span class="hl">ٱ</span>لرَّحۡمَٰنُ</span><span class="arr">←</span><span class="res"><span class="hl">اَ</span>رَّحۡمَٰنُ</span></div>
@@ -2590,7 +2726,7 @@
               </div>
             </li>
             <li>
-              <span class="step-badge">۲</span>اگر اولین حرفِ متحرک بعد از همزه، <strong>ضمه</strong> باشد به همزه ضمه می‌دهیم و در غیر این صورت <strong>کسره</strong> می‌دهیم (کلمه <span class="quran" style="font-size:1.35rem;">ٱسۡم</span> همیشه مکسور است):
+              <span class="step-badge">۲</span>در بقیه کلمات، به <strong>اولین حرفِ حرکت‌دارِ</strong> بعد از آن نگاه کنید: اگر <strong>ضمه</strong> داشت با <strong>«اُ»</strong> شروع کنید و اگر فتحه یا کسره داشت با <strong>«اِ»</strong> شروع کنید (کلمه <span class="quran" style="font-size:1.35rem;">ٱسۡم</span> هم همیشه با «اِ» شروع می‌شود):
               <div class="chips">
                 <span class="chip ayah"><span class="hl">ٱ</span>صۡنَعِ ٱلۡفُلۡكَ بِأَعۡيُنِنَا</span>
                 <span class="chip ayah"><span class="hl">ٱ</span>نصُرۡنِي بِمَا كَذَّبُونِ</span>
@@ -2607,7 +2743,7 @@
               </div>
             </li>
             <li>
-              <span class="step-badge">۳</span>در این <strong>۵ فعل استثناء</strong> در قرآن (چون ضمه حرف سوم آن‌ها عارضی است)، به الف <strong>کسره</strong> می‌دهیم:
+              <span class="step-badge">۳</span>فقط همین <strong>۵ کلمه استثناء</strong> در کل قرآن همیشه با <strong>کسره («اِ»)</strong> شروع می‌شوند:
               <div class="chips">
                 <span class="chip"><span class="hl">ٱ</span>بۡنُواْ</span>
                 <span class="chip"><span class="hl">ٱ</span>قۡضُوٓاْ</span>
@@ -2618,12 +2754,16 @@
               <div class="chips"><span class="chip ayah"><span class="hl">ٱ</span>مۡشُواْ وَٱصۡبِرُواْ</span></div>
             </li>
           </ul>
+        `,
+        extraNotes: `
+          <p><strong>چرا در آن ۵ فعل استثناء کسره می‌دهیم؟</strong> در علم صرف، حرکت ضمه روی حرف سومِ این ۵ فعل امرِ جمع (مثل <span class="quran">ٱمۡشُواْ</span> و <span class="quran">ٱقۡضُوٓاْ</span>) <strong>ضمه عارضی</strong> است؛ یعنی ریشه اصلی حرف سوم در مفرد مکسور بوده (مثل <span class="quran">ٱمۡشِ</span> و <span class="quran">ٱقۡضِ</span>) و صرفاً به خاطر واوِ جمع به ضمه تبدیل شده است؛ به همین دلیل همزه وصل تابع ریشه اصلی مانده و مکسور تلفظ می‌شود.</p>
+          <p>همچنین کلمات <span class="quran">ٱسۡم</span>، <span class="quran">ٱبۡن</span>، <span class="quran">ٱبۡنَت</span>، <span class="quran">ٱمۡرُؤٌ</span>، <span class="quran">ٱمۡرَأَة</span>، <span class="quran">ٱثۡنَيۡنِ</span> و <span class="quran">ٱثۡنَتَيۡنِ</span> از <strong>اسماء سماعیِ</strong> همزه وصل هستند و همگی با کسره شروع می‌شوند.</p>
         `
       },
       {
-        id: 17, ch: 4, title: "حروف بدون علامت ۱",
+        id: 17, ch: 4, title: "حروف بدون علامت ۱ (قبل از تشدید)",
         content: `
-          <div class="rule">اگر حرفی <strong>بدون حرکت و علامت</strong> بود و حرف بعدی آن <strong>تشدید (<span class="quran" style="font-size:1.3rem;">ــّـ</span>)</strong> داشت، حرف بدون حرکت را نمی‌خوانیم.</div>
+          <div class="rule">اگر حرفی <strong>هیچ علامت و حرکتی نداشت</strong> و حرفِ بلافاصله بعدی‌اش <strong>تشدید (<span class="quran" style="font-size:1.3rem;">ــّـ</span>)</strong> داشت، آن حرفِ بی‌علامت را اصلاً نمی‌خوانیم.</div>
           <div class="chips">
             <span class="chip">مَ<span class="hl">ا ٱ</span>تَّخَذُوهُمۡ</span>
             <span class="chip">قُ<span class="hl">ل</span> رَّبِّي</span>
@@ -2640,65 +2780,79 @@
             <div class="pair"><span>أَثۡقَلَ<span class="hl">ت</span> دَّعَوَا</span><span class="arr">←</span><span class="res">أَثۡقَلَدَّعَوَا</span></div>
             <div class="pair"><span>ٱرۡكَ<span class="hl">ب</span> مَّعَنَا</span><span class="arr">←</span><span class="res">ٱرۡكَمَّعَنَا</span></div>
           </div>
-          <div class="tip"><strong>دقت:</strong> در رسم‌الخط عثمان طه، نبودن علامت سکون روی حرفی که قبل از تشدید آمده، خودش نشانه «ادغام کامل» آن حرف در حرف بعدی است.</div>
+          <div class="tip"><strong>خیلی ساده:</strong> در خط عثمان طه، هر وقت روی حرفی هیچ علامتی نگذاشتند و بعدش تشدید آمد، یعنی خودت را درگیر خواندن آن حرف نکن و مستقیم سراغ حرف تشدیددار برو.</div>
+        `,
+        extraNotes: `
+          <p>در علم تجوید این حالت <strong>«ادغام کامل»</strong> (شامل ادغام لام شمسی و همچنین ادغام متماثلین، متجانسین و متقاربین مثل <span class="quran">قَد تَّبَيَّنَ</span> و <span class="quran">ٱرۡكَب مَّعَنَا</span>) نامیده می‌شود و نبودن سکون روی حرف اول به همراه تشدید روی حرف دوم، نشانه ادغام کامل در رسم‌الخط مدینه است.</p>
         `
       },
       {
-        id: 18, ch: 4, title: "حروف بدون علامت ۲",
+        id: 18, ch: 4, title: "حروف بدون علامت ۲ (نون بی‌علامت و شکل تنوین)",
         content: `
-          <p>اگر حرف <strong>نون (ن)</strong> بدون حرکت یا علامت باشد (و همچنین در تنوینِ پله‌ای)، مطابق سه قاعده زیر عمل می‌کنیم:</p>
+          <p>وقتی روی حرف <strong>نون (ن)</strong> هیچ علامتی نباشد (حتی علامت ساکن هم نباشد)، فقط به شکلِ خودش یا حرف بعدی نگاه کنید:</p>
           <ul class="steps">
             <li>
-              <span class="step-badge">۱</span><strong>ادغام:</strong> اگر حرف بعدی یکی از حروف <strong>(ی، ر، م، ل، و، ن)</strong> باشد، نون خوانده نمی‌شود (نون داخل تنوین هم همین‌طور است).
-              <div class="tip" style="margin:8px 0;"><strong>دقت در تلاوت:</strong> روی <strong>(ر، ل)</strong> بدون غنه، و روی <strong>(ی، و، م، ن)</strong> همراه با <strong>غنه</strong> (کشش صدا از بینی به اندازه دو حرکت) خوانده می‌شود.</div>
-              <div class="chips">
-                <span class="chip">مِ<span class="hl">ن</span> نُّطۡفَةٍ</span>
-                <span class="chip">مِ<span class="hl">ن</span> رِّزۡقِهِۦ</span>
-                <span class="chip">شَيۡ<span class="hl">بًا</span> وَلَمۡ</span>
-                <span class="chip">فَمَ<span class="hl">ن</span> يَعۡمَلۡ</span>
-                <span class="chip">مِ<span class="hl">ن</span> وَلِيٍّ</span>
-                <span class="chip">مِ<span class="hl">ن</span> مَّآءٍ</span>
-                <span class="chip">مِ<span class="hl">ن</span> لَّدُنۡهُ</span>
-                <span class="chip">هُ<span class="hl">دًى</span> لِّلۡمُتَّقِينَ</span>
-                <span class="chip">غَفُو<span class="hl">رٌ</span> رَّحِيمٌ</span>
-              </div>
-            </li>
-            <li>
-              <span class="step-badge">۲</span><strong>اقلاب:</strong> اگر بالای نون، حرف <strong>م</strong> کوچک (<span class="quran hl" style="font-size:1.35rem;">ــۢـ</span>) باشد، به‌جای ن، <strong>م</strong> را کمی مخفی و با غنه می‌خوانیم:
+              <span class="step-badge">۱</span>اگر بالای نون <strong>میم کوچک (<span class="quran hl" style="font-size:1.35rem;">ــۢـ</span>)</strong> بود ← به‌جای نون، صدای <strong>«م»</strong> را مخفی و با کشیدنِ کم از بینی بخوانید:
               <div class="chips">
                 <span class="chip">وَمَا يَ<span class="hl">نۢ</span>بَغِي لَهُمۡ</span>
                 <span class="chip">بِذَ<span class="hl">نۢ</span>بِهِۦ</span>
                 <span class="chip">مِ<span class="hl">نۢ</span> بَعۡدِ</span>
                 <span class="chip">أَ<span class="hl">نۢ</span>بِئۡهُم</span>
               </div>
-              <div class="tip">در تنوین، به‌جای حرکت دوم <strong>م</strong> کوچک گذاشته می‌شود؛ مثلاً به‌جای <span class="quran" style="font-size:1.35rem;">مٍ</span> نوشته می‌شود <span class="quran hl" style="font-size:1.35rem;">مِۢ</span>.</div>
+            </li>
+            <li>
+              <span class="step-badge">۲</span>اگر حرف بعدی <strong>تشدید (<span class="quran hl" style="font-size:1.3rem;">ــّـ</span>)</strong> داشت ← نون را <strong>اصلاً نخوانید</strong> و مستقیم به حرفِ بعدی بچسبانید:
+              <div class="tip" style="margin:8px 0;">اگر حرف تشدیددار <strong>لّ</strong> یا <strong>رّ</strong> بود <strong>سریع و بدون کشش</strong> رد شوید؛ اما اگر <strong>نّ</strong> یا <strong>مّ</strong> بود، صدایش را <strong>کمی از بینی بکشید</strong>.</div>
               <div class="chips">
-                <span class="chip">كَثِيرَ<span class="hl">ةَۢ</span> بِإِذۡنِ ٱللَّهِ</span>
-                <span class="chip">كِرَا<span class="hl">مِۢ</span> بَرَرَةٍ</span>
-                <span class="chip">عَلِي<span class="hl">مُۢ</span> بِذَاتِ ٱلصُّدُورِ</span>
-                <span class="chip">سَمِي<span class="hl">عُۢ</span> بَصِيرٌ</span>
+                <span class="chip">مِ<span class="hl">ن</span> رِّزۡقِهِۦ</span>
+                <span class="chip">مِ<span class="hl">ن</span> لَّدُنۡهُ</span>
+                <span class="chip">مِ<span class="hl">ن</span> نُّطۡفَةٍ</span>
+                <span class="chip">مِ<span class="hl">ن</span> مَّآءٍ</span>
               </div>
             </li>
             <li>
-              <span class="step-badge">۳</span><strong>اخفاء:</strong> در بقیه موارد (حروفی غیر از یرملون و ب)، نون بی‌علامت یا تنوین را کمی می‌کشیم و در مخرج حرف بعد مخفی می‌کنیم:
+              <span class="step-badge">۳</span>در بقیه جاها (نه میم کوچک دارد و نه حرف بعدی تشدید دارد) ← صدای نون را <strong>مخفی کنید و کمی از بینی بکشید</strong>:
               <div class="chips">
                 <span class="chip">أَ<span class="hl">ن</span>فُسَهُمۡ</span>
-                <span class="chip">نَفَ<span class="hl">قًا</span> فِي ٱلۡأَرۡضِ</span>
                 <span class="chip">مِ<span class="hl">ن</span> قَبۡلُ</span>
                 <span class="chip">كُ<span class="hl">ن</span>تُمۡ</span>
                 <span class="chip">عِ<span class="hl">ن</span>دَ</span>
                 <span class="chip">أَ<span class="hl">ن</span>زَلۡنَا</span>
                 <span class="chip">مِ<span class="hl">ن</span> شَرِّ</span>
                 <span class="chip">يَ<span class="hl">ن</span>صُرۡكُمۡ</span>
+                <span class="chip">فَمَ<span class="hl">ن</span> يَعۡمَلۡ</span>
+                <span class="chip">مِ<span class="hl">ن</span> وَلِيٍّ</span>
               </div>
             </li>
+          </ul>
+          <div class="sub">حالا در تنوین (<span class="quran" style="font-size:1.3rem;">ــًـ ــٍـ ــٌـ</span>) چطور بفهمیم؟ خیلی ساده به شکلِ خودِ تنوین نگاه کنید:</div>
+          <div class="rule">
+            <strong>الف)</strong> اگر دو خطِ تنوین <strong>صاف و دقیقاً روی هم</strong> بودند (<span class="quran hl" style="font-size:1.35rem;">ــًـ</span> / <span class="quran hl" style="font-size:1.35rem;">ــٍـ</span>)، یا ضمه یک <strong>کلاهک کوچک روی سرش</strong> داشت (<span class="quran hl" style="font-size:1.35rem;">ــٌـ</span>) ← نونِ تنوین را <strong>عادی و واضح می‌خوانیم و نمی‌کشیم</strong>:<br/>
+            <span class="quran" style="font-size:1.45rem;">عَلِي<span class="hl">مًا</span> حَكِيمًا</span> · <span class="quran" style="font-size:1.45rem;">سَمِي<span class="hl">عٌ</span> عَلِيمٌ</span> · <span class="quran" style="font-size:1.45rem;">يَوۡمَئِ<span class="hl">ذٍ</span> خَٰشِعَةٌ</span><br/><br/>
+            <strong>ب)</strong> اگر به‌جای حرکت دومِ تنوین <strong>میم کوچک (<span class="quran hl" style="font-size:1.35rem;">ــۢـ</span>)</strong> بود ← به‌جای نون، صدای <strong>«م» را مخفی و با کشیدنِ کم از بینی</strong> بخوانید:<br/>
+            <span class="quran" style="font-size:1.45rem;">كَثِيرَ<span class="hl">ةَۢ</span> بِإِذۡنِ ٱللَّهِ</span> · <span class="quran" style="font-size:1.45rem;">كِرَا<span class="hl">مِۢ</span> بَرَرَةٍ</span> · <span class="quran" style="font-size:1.45rem;">عَلِي<span class="hl">مُۢ</span> بِذَاتِ ٱلصُّدُورِ</span> · <span class="quran" style="font-size:1.45rem;">سَمِي<span class="hl">عُۢ</span> بَصِيرٌ</span><br/><br/>
+            <strong>ج)</strong> اگر دو خطِ تنوین <strong>کج و پله‌ای (کمی جلو و عقب)</strong> بودند (<span class="quran hl" style="font-size:1.35rem;">ــٗـ</span> / <span class="quran hl" style="font-size:1.35rem;">ــٖـ</span>)، یا تنوین ضمه شبیه <strong>دو تا «و» کوچک کنار هم</strong> بود (<span class="quran hl" style="font-size:1.35rem;">ــٞـ</span>):<br/>
+            &nbsp;&nbsp;• اگر حرفِ بعدی <strong>ل</strong> یا <strong>ر</strong> (تشدیددار) بود ← نون را <strong>اصلاً نخوانید و نکشید</strong>، مستقیم بچسبانید به <span class="quran hl" style="font-size:1.3rem;">لّ</span> یا <span class="quran hl" style="font-size:1.3rem;">رّ</span>:<br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;<span class="quran" style="font-size:1.45rem;">هُ<span class="hl">دٗى</span> لِّلۡمُتَّقِينَ</span> · <span class="quran" style="font-size:1.45rem;">غَفُو<span class="hl">رٞ</span> رَّحِيمٌ</span> · <span class="quran" style="font-size:1.45rem;">عِيشَ<span class="hl">ةٖ</span> رَّاضِيَةٍ</span><br/>
+            &nbsp;&nbsp;• اگر حرف بعدی ل و ر نبود ← صدای نون را <strong>مخفی کنید و کمی از بینی بکشید</strong>:<br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;<span class="quran" style="font-size:1.45rem;">شَيۡ<span class="hl">بٗا</span> وَلَمۡ</span> · <span class="quran" style="font-size:1.45rem;">نَفَ<span class="hl">قٗا</span> فِي ٱلۡأَرۡضِ</span> · <span class="quran" style="font-size:1.45rem;">عَذَا<span class="hl">بٞ</span> شَدِيدٌ</span> · <span class="quran" style="font-size:1.45rem;">صُحُ<span class="hl">فٗا</span> مُّطَهَّرَةً</span>
+          </div>
+          <div class="tip"><strong>یادتان نرود:</strong> اگر روی نون علامت ساکن (<span class="quran hl" style="font-size:1.35rem;">نۡ</span>) بود (مثل <span class="quran" style="font-size:1.3rem;">أَنۡعَمۡتَ</span>)، یعنی قانون درس ۶ اجرا می‌شود و نون را عادی و واضح می‌خوانید و نمی‌کشید.</div>
+        `,
+        extraNotes: `
+          <p>در علم تجوید، تمام این موارد در مبحث <strong>«احکام نون ساکن و تنوین»</strong> به ۴ بخش تقسیم می‌شوند که مصحف عثمان طه با علائم ظاهری آن‌ها را از هم جدا کرده است:</p>
+          <ul>
+            <li><strong>۱. اظهار (آشکار خواندن بدون غنه):</strong> قبل از ۶ حرف حلقی (<strong>ء، ه، ع، ح، غ، خ</strong>). در نون علامت <span class="quran">نۡ</span> دارد و در تنوین خطوط هم‌تراز یا ضمه + نیم‌دایره معکوس است.</li>
+            <li><strong>۲. ادغام (ترکیب در حرف بعدی):</strong> قبل از ۶ حرف <strong>(ی، ر، م، ل، و، ن — معروف به یَرْمَلُون)</strong>. روی <strong>ل، ر</strong> بدون غنه (ادغام کامل بلاغنه)؛ روی <strong>ن، م</strong> با تشدید و غنه ۲ حرکتی (ادغام کامل بغنه)؛ و روی <strong>و، ی</strong> بدون تشدید و با غنه ۲ حرکتی (ادغام ناقص بغنه).</li>
+            <li><strong>۳. اقلاب (تبدیل به میم):</strong> فقط قبل از حرف <strong>ب</strong> (با علامت میم کوچک <span class="quran">ــۢـ</span> و ۲ حرکت غنه).</li>
+            <li><strong>۴. اخفاء (مخفی خواندن نون با غنه ۲ حرکتی):</strong> قبل از ۱۵ حرف باقی‌مانده (نه علامت سکون دارد و نه حرف بعد تشدید دارد).</li>
           </ul>
         `
       },
       {
-        id: 19, ch: 4, title: "حروف بدون علامت ۳",
+        id: 19, ch: 4, title: "حروف بدون علامت ۳ (قبل از حرف ساکن)",
         content: `
-          <div class="rule">اگر بعد از حرفی که علامت ندارد، <strong>حرف ساکن</strong> قرار بگیرد، آن حرف بدون علامت خوانده نمی‌شود.</div>
+          <div class="rule">اگر بعد از حرفی که هیچ علامتی ندارد، <strong>حرف ساکن</strong> بیاید، آن حرف بی‌علامت خوانده نمی‌شود.</div>
           <div class="sub">مثال‌های قرآنی:</div>
           <div class="chips">
             <span class="chip">ذُ<span class="hl">و</span> ٱلۡعَرۡشِ</span>
@@ -2712,13 +2866,16 @@
             <span class="chip">عَلَ<span class="hl">ى</span> ٱلۡعَرۡشِ</span>
             <span class="chip">إِلَ<span class="hl">ى</span> ٱلۡجِبَالِ</span>
           </div>
-          <div class="tip"><strong>دقت:</strong> در عبارت‌هایی مثل <span class="quran hl" style="font-size:1.4rem;">ذُو ٱلۡعَرۡشِ</span>، <span class="quran hl" style="font-size:1.4rem;">فِي ٱلۡمَدِينَةِ</span> و <span class="quran hl" style="font-size:1.4rem;">عَلَى ٱلۡعَرۡشِ</span>، هم حرف مدّی بی‌علامت آخر کلمه اول خوانده نمی‌شود و هم همزه وصل (<span class="quran">ٱ</span>) ابتدای کلمه دوم؛ یعنی مستقیماً می‌خوانیم: «ذُلۡعَرۡشِ»، «فِلۡمَدِينَةِ»، «عَلَلۡعَرۡشِ».</div>
+          <div class="tip"><strong>دقت:</strong> در عبارت‌هایی مثل <span class="quran hl" style="font-size:1.4rem;">ذُو ٱلۡعَرۡشِ</span>، <span class="quran hl" style="font-size:1.4rem;">فِي ٱلۡمَدِينَةِ</span> و <span class="quran hl" style="font-size:1.4rem;">عَلَى ٱلۡعَرۡشِ</span>، هم حرف کشیده بی‌علامت آخر کلمه اول خوانده نمی‌شود و هم همزه وصل (<span class="quran">ٱ</span>) اول کلمه دوم؛ یعنی مستقیماً می‌خوانیم: «ذُلۡعَرۡشِ»، «فِلۡمَدِينَةِ»، «عَلَلۡعَرۡشِ».</div>
+        `,
+        extraNotes: `
+          <p>این قاعده در تجوید نوعی از <strong>«التقاء ساکنین در حروف مدّی»</strong> است: از آنجا که دو حرف ساکن (حرف مدّی آخر کلمه اول + حرف ساکن بعد از همزه وصل در کلمه دوم) کنار هم جمع شده‌اند، حرف مدّی در تلفظ هنگام وصل حذف می‌شود؛ اما اگر روی خود کلمه اول توقف (وقف) کنیم، حرف مدّی سر جایش باقی می‌ماند و کشیده خوانده می‌شود.</p>
         `
       },
       {
         id: 20, ch: 4, title: "حروف کوچک در کلمات",
         content: `
-          <div class="rule">گاهی حروف <strong>(ا، و، ی، ن)</strong> به صورت کوچک در داخل یا کنار کلمات قرار می‌گیرند که به صورت <strong>عادی</strong> تلفظ می‌شوند.</div>
+          <div class="rule">گاهی حرف‌های <strong>(ا، و، ی، ن)</strong> به اندازه کوچک کنار یا بین حروف نوشته می‌شوند؛ این‌ها را هم مثل حروف عادی می‌خوانیم.</div>
           <div class="sub">مثال‌های قرآنی:</div>
           <div class="chips">
             <span class="chip">نُ<span class="hl">ـۨ</span>جِي</span>
@@ -2734,16 +2891,19 @@
             <span class="chip">مَ<span class="hl">ـٰ</span>لِكِ</span>
             <span class="chip">سَ<span class="hl">ـٰ</span>بِقُواْ</span>
           </div>
-          <div class="tip"><strong>دقت در وقف:</strong> واو کوچک (<span class="quran hl">ۥ</span>) و یاء کوچک (<span class="quran hl">ۦ</span>) بعد از ضمیر <span class="quran">ـه</span> (مثل <span class="quran">لَهُۥ</span> و <span class="quran">أَمۡرِهِۦ</span>) در حال وصل دو حرکت کشیده می‌شوند، اما هنگام <strong>وقف</strong> خوانده نمی‌شوند (درس ۲۴).</div>
+          <div class="tip"><strong>یادتان باشد:</strong> در درس ۱۰ دیدید که اگر الف کوچک بالای «و» یا «ی» باشد، آن «و» یا «ی» خوانده نمی‌شود (<span class="quran" style="font-size:1.3rem;">مُوسَىٰ</span>)؛ اما اینجا الف کوچک بین دو حرف عادی آمده و مثل یک «آ» معمولی خوانده می‌شود (<span class="quran" style="font-size:1.3rem;">هَـٰذَا</span>). همچنین واو کوچک (<span class="quran hl">ۥ</span>) و یاء کوچک (<span class="quran hl">ۦ</span>) بعد از «ـه» اگر در حال خواندن باشید کشیده می‌شوند، ولی اگر همان‌جا بایستید (وقف کنید) خوانده نمی‌شوند.</div>
+        `,
+        extraNotes: `
+          <p>در تجوید، کششِ واو و یاء کوچکِ بعد از هاء ضمیر (<span class="quran">لَهُۥ</span> و <span class="quran">بِهِۦ</span>) در هنگام وصل به شرطی که حرف بعدی همزه نباشد، <strong>«مدّ صِله صُغری»</strong> (۲ حرکت) نام دارد و اگر حرف بعدی همزه باشد علامت مدّ می‌گیرد و <strong>«مدّ صِله کُبری»</strong> (۴ حرکت) می‌شود.</p>
         `
       },
       {
         id: 21, ch: 4, title: "علامت مدّ",
         content: `
-          <div class="rule">اگر علامت مدّ <span class="mark mark-wide">ــٓـ</span> روی حرفی باشد، آن حرف باید بیش از کشش معمولی (دو حرکت) کشیده شود:</div>
+          <div class="rule">هرگاه روی حرفی علامت موج‌دار مدّ <span class="mark mark-wide">ــٓـ</span> قرار بگیرد، باید آن حرف را بیشتر از حالت معمولی بکشیم:</div>
           <ul class="steps">
             <li>
-              <span class="step-badge">۱</span>اگر حرفِ بعدی <strong>همزه (ء)</strong> باشد، <strong>۴ حرکت</strong> کشش دارد:
+              <span class="step-badge">۱</span>اگر حرفِ بعدی <strong>همزه (ء)</strong> باشد، حدود <strong>۴ شمارش (۴ حرکت)</strong> بکشید:
               <div class="chips">
                 <span class="chip">قَدۡ جَ<span class="hl">آ</span>ءَتۡكَ</span>
                 <span class="chip">ٱلسُّ<span class="hl">وٓ</span>ءَ</span>
@@ -2756,7 +2916,7 @@
               </div>
             </li>
             <li>
-              <span class="step-badge">۲</span>اگر حرفِ بعدی <strong>همزه نباشد</strong> (معمولاً تشدید یا سکون است)، <strong>۶ حرکت</strong> کشش دارد:
+              <span class="step-badge">۲</span>اگر حرفِ بعدی <strong>همزه نباشد</strong> (معمولاً تشدید یا ساکن است)، حدود <strong>۶ شمارش (۶ حرکت)</strong> بکشید:
               <div class="chips">
                 <span class="chip">إِنَّا رَ<span class="hl">آ</span>دُّوهُ</span>
                 <span class="chip">ا<span class="hl">لٓمٓ</span></span>
@@ -2769,57 +2929,78 @@
               </div>
             </li>
           </ul>
+        `,
+        extraNotes: `
+          <p>انواع <strong>«مدّ فرعی»</strong> در علم تجوید که در این درس با علامت <span class="quran">ــٓـ</span> دیدید عبارت‌اند از:</p>
+          <ul>
+            <li><strong>مدّ متصل:</strong> حرف مدّ و همزه هر دو در یک کلمه باشند (مثل <span class="quran">جَآءَ</span>، <span class="quran">ٱلۡمَلَـٰٓئِكَةُ</span> — ۴ حرکت).</li>
+            <li><strong>مدّ منفصل:</strong> حرف مدّ در آخر یک کلمه و همزه در اول کلمه بعدی باشد (مثل <span class="quran">إِنَّآ أَعۡطَيۡنَٰكَ</span> — ۴ حرکت).</li>
+            <li><strong>مدّ لازم:</strong> بعد از حرف مدّ، سکونِ اصلی یا تشدید بیاید (چه در کلمه مثل <span class="quran">ٱلضَّآلِّينَ</span> — <em>مدّ لازم کلمی مثقل</em>، یا <span class="quran">ءَآلۡـَٰٔنَ</span> — <em>مدّ لازم کلمی مخفف</em>، و چه در حروف مقطعه مثل <span class="quran">الٓمٓ</span> — <em>مدّ لازم حرفی</em> — همه ۶ حرکت).</li>
+          </ul>
         `
       },
       {
-        id: 22, ch: 5, title: "التقاء ساکنین",
+        id: 22, ch: 5, title: "برخورد تنوین با حرف ساکن",
         content: `
-          <div class="rule">اگر <strong>تنوین</strong> در حال وصل به <strong>حرف ساکن</strong> برسد، نونِ آن تبدیل به نونِ مکسور <span class="mark">نِ</span> می‌شود.</div>
+          <div class="rule">اگر کلمه‌ای به <strong>تنوین (<span class="quran" style="font-size:1.3rem;">ــٗـ ــٖـ ــٞـ</span>)</strong> تمام شود و در حال ادامه دادنِ خواندن (وصل)، کلمه بعدی‌اش با <strong>همزه وصل (<span class="quran" style="font-size:1.3rem;">ٱ</span>) و حرف ساکن</strong> شروع شود، نونِ تنوین تبدیل به <strong>«نِ»</strong> (نون با کسره) می‌شود.</div>
           <div class="sub">مثال‌های قرآنی (۱۲ نمونه واقعی از قرآن کریم):</div>
           <div class="pairs">
-            <div class="pair"><span>لَهۡ<span class="hl">وًا</span> ٱنفَضُّوٓاْ</span><span class="arr">←</span><span class="res">لَهۡوَ<span class="hl">نِ</span> ٱنفَضُّوٓاْ</span></div>
-            <div class="pair"><span>عُزَيۡ<span class="hl">رٌ</span> ٱبۡنُ ٱللَّهِ</span><span class="arr">←</span><span class="res">عُزَيۡرُ<span class="hl">نِ</span> ٱبۡنُ ٱللَّهِ</span></div>
-            <div class="pair"><span>خَيۡ<span class="hl">رًا</span> ٱلۡوَصِيَّةُ</span><span class="arr">←</span><span class="res">خَيۡرَ<span class="hl">نِ</span> ٱلۡوَصِيَّةُ</span></div>
-            <div class="pair"><span>أَحَ<span class="hl">دٌ</span> ٱللَّهُ</span><span class="arr">←</span><span class="res">أَحَدُ<span class="hl">نِ</span> ٱللَّهُ</span></div>
-            <div class="pair"><span>يَوۡمَئِ<span class="hl">ذٍ</span> ٱلۡحَقُّ</span><span class="arr">←</span><span class="res">يَوۡمَئِذِ<span class="hl">نِ</span> ٱلۡحَقُّ</span></div>
-            <div class="pair"><span>مَثَ<span class="hl">لًا</span> ٱلۡقَوۡمُ</span><span class="arr">←</span><span class="res">مَثَلَ<span class="hl">نِ</span> ٱلۡقَوۡمُ</span></div>
-            <div class="pair"><span>جَزَآ<span class="hl">ءً</span> ٱلۡحُسۡنَىٰ</span><span class="arr">←</span><span class="res">جَزَآءَ<span class="hl">نِ</span> ٱلۡحُسۡنَىٰ</span></div>
-            <div class="pair"><span>نُو<span class="hl">حٌ</span> ٱبۡنَهُۥ</span><span class="arr">←</span><span class="res">نُوحُ<span class="hl">نِ</span> ٱبۡنَهُۥ</span></div>
-            <div class="pair"><span>كَرَمَا<span class="hl">دٍ</span> ٱشۡتَدَّتۡ</span><span class="arr">←</span><span class="res">كَرَمَادِ<span class="hl">نِ</span> ٱشۡتَدَّتۡ</span></div>
-            <div class="pair"><span>عَا<span class="hl">دًا</span> ٱلۡأُولَىٰ</span><span class="arr">←</span><span class="res">عَادَ<span class="hl">نِ</span> ٱلۡأُولَىٰ</span></div>
-            <div class="pair"><span>خَبِيثَ<span class="hl">ةٍ</span> ٱجۡتُثَّتۡ</span><span class="arr">←</span><span class="res">خَبِيثَتِ<span class="hl">نِ</span> ٱجۡتُثَّتۡ</span></div>
-            <div class="pair"><span>رَهۡبَانِيَّ<span class="hl">ةً</span> ٱبۡتَدَعُوهَا</span><span class="arr">←</span><span class="res">رَهۡبَانِيَّتَ<span class="hl">نِ</span> ٱبۡتَدَعُوهَا</span></div>
+            <div class="pair"><span>لَهۡ<span class="hl">وٗا</span> ٱنفَضُّوٓاْ</span><span class="arr">←</span><span class="res">لَهۡوَ<span class="hl">نِ</span> ٱنفَضُّوٓاْ</span></div>
+            <div class="pair"><span>عُزَيۡ<span class="hl">رٞ</span> ٱبۡنُ ٱللَّهِ</span><span class="arr">←</span><span class="res">عُزَيۡرُ<span class="hl">نِ</span> ٱبۡنُ ٱللَّهِ</span></div>
+            <div class="pair"><span>خَيۡ<span class="hl">رٗا</span> ٱلۡوَصِيَّةُ</span><span class="arr">←</span><span class="res">خَيۡرَ<span class="hl">نِ</span> ٱلۡوَصِيَّةُ</span></div>
+            <div class="pair"><span>أَحَ<span class="hl">دٞ</span> ٱللَّهُ</span><span class="arr">←</span><span class="res">أَحَدُ<span class="hl">نِ</span> ٱللَّهُ</span></div>
+            <div class="pair"><span>يَوۡمَئِ<span class="hl">ذٖ</span> ٱلۡحَقُّ</span><span class="arr">←</span><span class="res">يَوۡمَئِذِ<span class="hl">نِ</span> ٱلۡحَقُّ</span></div>
+            <div class="pair"><span>مَثَ<span class="hl">لٗا</span> ٱلۡقَوۡمُ</span><span class="arr">←</span><span class="res">مَثَلَ<span class="hl">نِ</span> ٱلۡقَوۡمُ</span></div>
+            <div class="pair"><span>جَزَآ<span class="hl">ءٗ</span> ٱلۡحُسۡنَىٰ</span><span class="arr">←</span><span class="res">جَزَآءَ<span class="hl">نِ</span> ٱلۡحُسۡنَىٰ</span></div>
+            <div class="pair"><span>نُو<span class="hl">حٞ</span> ٱبۡنَهُۥ</span><span class="arr">←</span><span class="res">نُوحُ<span class="hl">نِ</span> ٱبۡنَهُۥ</span></div>
+            <div class="pair"><span>كَرَمَا<span class="hl">دٖ</span> ٱشۡتَدَّتۡ</span><span class="arr">←</span><span class="res">كَرَمَادِ<span class="hl">نِ</span> ٱشۡتَدَّتۡ</span></div>
+            <div class="pair"><span>عَا<span class="hl">دٗا</span> ٱلۡأُولَىٰ</span><span class="arr">←</span><span class="res">عَادَ<span class="hl">نِ</span> ٱلۡأُولَىٰ</span></div>
+            <div class="pair"><span>خَبِيثَ<span class="hl">ةٖ</span> ٱجۡتُثَّتۡ</span><span class="arr">←</span><span class="res">خَبِيثَتِ<span class="hl">نِ</span> ٱجۡتُثَّتۡ</span></div>
+            <div class="pair"><span>رَهۡبَانِيَّ<span class="hl">ةٗ</span> ٱبۡتَدَعُوهَا</span><span class="arr">←</span><span class="res">رَهۡبَانِيَّتَ<span class="hl">نِ</span> ٱبۡتَدَعُوهَا</span></div>
           </div>
-          <div class="tip"><strong>مثال مشهور سوره توحید:</strong> اگر آیه اول به دوم وصل شود، <span class="quran" style="font-size:1.35rem;">أَحَدٌ ٱللَّهُ</span> به شکل <span class="quran hl" style="font-size:1.35rem;">أَحَدُنِ ٱللَّهُ</span> خوانده می‌شود.</div>
-          <div class="tip"><strong>نشانی آیات:</strong> <span class="quran">لَهۡوًا ٱنفَضُّوٓاْ</span> (جمعه ۱۱) · <span class="quran">عُزَيۡرٌ ٱبۡنُ</span> (توبه ۳۰) · <span class="quran">خَيۡرًا ٱلۡوَصِيَّةُ</span> (بقره ۱۸۰) · <span class="quran">أَحَدٌ ٱللَّهُ</span> (اخلاص ۱–۲) · <span class="quran">يَوۡمَئِذٍ ٱلۡحَقُّ</span> (اعراف ۸) · <span class="quran">مَثَلًا ٱلۡقَوۡمُ</span> (اعراف ۱۷۷) · <span class="quran">جَزَآءً ٱلۡحُسۡنَىٰ</span> (کهف ۸۸) · <span class="quran">نُوحٌ ٱبۡنَهُۥ</span> (هود ۴۲) · <span class="quran">كَرَمَادٍ ٱشۡتَدَّتۡ</span> (ابراهیم ۱۸) · <span class="quran">عَادًا ٱلۡأُولَىٰ</span> (نجم ۵۰) · <span class="quran">خَبِيثَةٍ ٱجۡتُثَّتۡ</span> (ابراهیم ۲۶) · <span class="quran">رَهۡبَانِيَّةً ٱبۡتَدَعُوهَا</span> (حدید ۲۷).</div>
+          <div class="tip"><strong>مثال معروف سوره توحید:</strong> اگر آیه اول را بدون توقف به آیه دوم وصل کنید، <span class="quran" style="font-size:1.35rem;">أَحَدٞ ٱللَّهُ</span> به شکل <span class="quran hl" style="font-size:1.35rem;">أَحَدُنِ ٱللَّهُ</span> خوانده می‌شود.</div>
+          <div class="tip"><strong>نشانی آیات:</strong> <span class="quran">لَهۡوٗا ٱنفَضُّوٓاْ</span> (جمعه ۱۱) · <span class="quran">عُزَيۡرٞ ٱبۡنُ</span> (توبه ۳۰) · <span class="quran">خَيۡرٗا ٱلۡوَصِيَّةُ</span> (بقره ۱۸۰) · <span class="quran">أَحَدٞ ٱللَّهُ</span> (اخلاص ۱–۲) · <span class="quran">يَوۡمَئِذٖ ٱلۡحَقُّ</span> (اعراف ۸) · <span class="quran">مَثَلٗا ٱلۡقَوۡمُ</span> (اعراف ۱۷۷) · <span class="quran">جَزَآءٗ ٱلۡحُسۡنَىٰ</span> (کهف ۸۸) · <span class="quran">نُوحٞ ٱبۡنَهُۥ</span> (هود ۴۲) · <span class="quran">كَرَمَادٖ ٱشۡتَدَّتۡ</span> (ابراهیم ۱۸) · <span class="quran">عَادٗا ٱلۡأُولَىٰ</span> (نجم ۵۰) · <span class="quran">خَبِيثَةٖ ٱجۡتُثَّتۡ</span> (ابراهیم ۲۶) · <span class="quran">رَهۡبَانِيَّةٗ ٱبۡتَدَعُوهَا</span> (حدید ۲۷).</div>
+        `,
+        extraNotes: `
+          <p>اسم علمی این قاعده در تجوید و صرف <strong>«التقاء ساکنین»</strong> است: نونِ تنوین خودش ساکن است و حرف بعد از همزه وصل هم ساکن است؛ چون خواندن دو حرف ساکن پشت سر هم در عربی ممکن نیست، برای روان شدن تلفظ، نون تنوین را با حرکت کسره («نِ») می‌خوانند.</p>
+          <p>در برخی چاپ‌های قدیمی قرآن در ایران، یک «نِ» کوچک بین دو کلمه چاپ می‌شد، اما در مصحف عثمان طه این علامت چاپ نمی‌شود.</p>
         `
       },
       {
         id: 23, ch: 5, title: "علامات وقف",
         content: `
           <ul class="steps">
-            <li><span class="mark">(مـ)</span> <strong>وقف لازم:</strong> لازم است روی کلمه توقف کنیم و نفس تازه کنیم تا معنای آیه دگرگون نشود.</li>
-            <li><span class="mark">(لا)</span> <strong>عدم وقف:</strong> نباید روی کلمه وقف کرد؛ اگر نفس تمام شد، باید از یک یا دو کلمه قبل دوباره شروع کنیم.</li>
+            <li><span class="mark">(مـ)</span> <strong>باید بایستید (وقف لازم):</strong> لازم است روی آن کلمه بایستید و نفس تازه کنید تا معنای آیه به‌هم نخورد.</li>
+            <li><span class="mark">(لا)</span> <strong>نباید بایستید (عدم وقف):</strong> روی این کلمه توقف نکنید؛ اگر نفستان تمام شد، یک یا دو کلمه برگردید عقب و دوباره بخوانید.</li>
           </ul>
-          <div class="sub">مثال‌های قرآنی علامت وقف لازم (مـ) — کلمه محل وقف قرمز شده است:</div>
+          <div class="sub">مثال‌های قرآنی علامت وقف لازم (مـ) — روی کلمه قرمز بایستید:</div>
           <div class="chips">
             <span class="chip ayah">إِنَّمَا يَسۡتَجِيبُ ٱلَّذِينَ <span class="hl">يَسۡمَعُونَۘ</span> وَٱلۡمَوۡتَىٰ يَبۡعَثُهُمُ ٱللَّهُ</span>
             <span class="chip ayah">وَلَا يَحۡزُنكَ <span class="hl">قَوۡلُهُمۡۘ</span> إِنَّ ٱلۡعِزَّةَ لِلَّهِ جَمِيعًا</span>
           </div>
-          <div class="sub">مثال قرآنی علامت عدم وقف (لا) — نباید روی کلمه قرمز وقف کرد:</div>
+          <div class="sub">مثال قرآنی علامت عدم وقف (لا) — روی کلمه قرمز نایستید:</div>
           <div class="chips">
             <span class="chip ayah">ٱلَّذِينَ تَتَوَفَّىٰهُمُ ٱلۡمَلَـٰٓئِكَةُ <span class="hl">طَيِّبِينَۙ</span> يَقُولُونَ سَلَٰمٌ عَلَيۡكُمُ</span>
           </div>
-          <div class="tip"><strong>آشنایی مختصر با سایر علائم وقف مصحف عثمان طه:</strong> <span class="quran hl" style="font-size:1.3rem;">ج</span> (وقف جایز)، <span class="quran hl" style="font-size:1.3rem;">صلى</span> (ادامه دادن بهتر است)، <span class="quran hl" style="font-size:1.3rem;">قلى</span> (وقف کردن بهتر است)، <span class="quran hl" style="font-size:1.3rem;">ۛ ۛ</span> (سه‌نقطه تعانق: فقط روی یکی از دو محل می‌توان وقف کرد).</div>
+          <div class="tip"><strong>بقیه علامت‌های وقفِ رایج:</strong> <span class="quran hl" style="font-size:1.3rem;">ج</span> (بایستی یا نایستی فرق ندارد)، <span class="quran hl" style="font-size:1.3rem;">صلى</span> (بهتر است ادامه بدهی)، <span class="quran hl" style="font-size:1.3rem;">قلى</span> (بهتر است بایستی).</div>
+        `,
+        extraNotes: `
+          <p>توضیح دقیق‌تر علائم وقف در مصحف مدینه:</p>
+          <ul>
+            <li><span class="quran">مـ</span>: وقف لازم · <span class="quran">لا</span>: وقف ممنوع (در پایان آیه فقط بیانگر پیوستگی معنا به آیه بعد است).</li>
+            <li><span class="quran">ج</span>: وقف جایز (تساوی وصل و وقف) · <span class="quran">صلى</span>: «الوصل أولى» (ادامه دادن بهتر) · <span class="quran">قلى</span>: «الوقف أولى» (ایستادن بهتر).</li>
+            <li><span class="quran">ۛ ۛ</span>: <strong>«وقف مُعانقه / تعانق»</strong> (در دو جای نزدیک هم مثل اول سوره بقره <span class="quran">لَا رَيۡبَۛ فِيهِۛ</span> می‌آید و فقط روی یکی از دو جا می‌توان وقف کرد، نه هر دو).</li>
+          </ul>
         `
       },
       {
-        id: 24, ch: 5, title: "شیوه وقف",
+        id: 24, ch: 5, title: "شیوه وقف (نحوه توقف در آخر کلمه)",
         content: `
+          <p>وقتی به آخر آیه می‌رسید یا می‌خواهید وسط آیه برای نفس گرفتن بایستید، آخرین کلمه را این‌طور بخوانید:</p>
           <ul class="steps">
-            <li><span class="step-badge">۱</span>آخر کلمه <span class="mark">ة</span> است: تبدیل به <span class="mark">هۡ</span> ساکن می‌شود (حتی اگر تنوین فتحه داشته باشد).</li>
-            <li><span class="step-badge">۲</span>آخر کلمه تنوین <span class="mark">ــًـ</span> است (روی غیر از <span class="quran">ة</span>): تبدیل به <strong>الف</strong> (مدّ عوض دو حرکتی) می‌شود.</li>
-            <li><span class="step-badge">۳</span>در بقیه موارد، حرکت آخر تبدیل به <strong>سکون</strong> می‌شود.</li>
+            <li><span class="step-badge">۱</span>اگر آخر کلمه «تاء گِرد» <span class="mark">ة</span> بود ← تبدیل به <span class="mark">هۡ</span> ساکن می‌شود (حتی اگر تنوین داشته باشد).</li>
+            <li><span class="step-badge">۲</span>اگر آخر کلمه تنوین فتحه <span class="mark">ــًـ</span> بود (روی حرفی غیر از <span class="quran">ة</span>) ← نونش را نخوانید و فقط صدایش را به اندازه دو حرکت <strong>«آ»</strong> بکشید.</li>
+            <li><span class="step-badge">۳</span>در بقیه موارد ← حرکت یا تنوینِ آخر کلمه را بردارید و روی آن حرف <strong>ساکن</strong> بایستید.</li>
           </ul>
           <div class="sub">مثال‌های قرآنی:</div>
           <div class="pairs">
@@ -2835,14 +3016,22 @@
             <div class="pair"><span>ٱلۡعَٰلَمِي<span class="hl">نَ</span></span><span class="arr">←</span><span class="res">ٱلۡعَٰلَمِي<span class="hl">نۡ</span></span></div>
             <div class="pair"><span>نَسۡتَعِي<span class="hl">نُ</span></span><span class="arr">←</span><span class="res">نَسۡتَعِي<span class="hl">نۡ</span></span></div>
           </div>
-          <div class="tip"><strong>نکته:</strong> واو و یاء کوچک بعد از <span class="quran" style="font-size:1.35rem;">ـه</span> (مثل <span class="quran" style="font-size:1.35rem;">لَهُ<span class="hl">ۥ</span></span> و <span class="quran" style="font-size:1.35rem;">أَمۡرِهِ<span class="hl">ۦ</span></span>) در حال وقف خوانده نمی‌شوند و به‌شکل «لَهۡ» و «أَمۡرِهۡ» وقف می‌شوند.</div>
+          <div class="tip"><strong>نکته:</strong> واو کوچک و یاء کوچک بعد از <span class="quran" style="font-size:1.35rem;">ـه</span> (مثل <span class="quran" style="font-size:1.35rem;">لَهُ<span class="hl">ۥ</span></span> و <span class="quran" style="font-size:1.35rem;">أَمۡرِهِ<span class="hl">ۦ</span></span>) وقتی رویشان بایستید خوانده نمی‌شوند و مثل «لَهۡ» و «أَمۡرِهۡ» تمام می‌شوند.</div>
+        `,
+        extraNotes: `
+          <p>اصطلاحات تجویدی این درس:</p>
+          <ul>
+            <li>وقف با سکون بر روی آخرین حرف کلمه: <strong>وقف به اِسکان</strong>.</li>
+            <li>تبدیل تنوین فتحه به الف ۲ حرکتی هنگام وقف: <strong>مدّ عِوَض</strong>.</li>
+            <li>ایجاد سکون پس از یک حرف مدّی هنگام وقف (مانند <span class="quran">ٱلۡعَٰلَمِينَ</span> ← «اَلۡعَالَمِينۡ»): <strong>مدّ عارض للسکون</strong> (که ۲، ۴ یا ۶ حرکت می‌توان کشید).</li>
+          </ul>
         `
       },
       {
         id: 25, ch: 5, title: "حروف مقطعه",
         content: `
-          <div class="rule">در اول بعضی سوره‌های قرآن چند حرف بدون علامت آمده است که به <strong>حروف مقطعه</strong> مشهور هستند و باید جداگانه با <strong>نام کامل هر حرف</strong> خوانده شوند.</div>
-          <div class="tip"><strong>نکته ۱:</strong> همزه آخر حروف تلفظ نمی‌شود.<br/><strong>نکته ۲:</strong> حروف دارای علامت مدّ <span class="quran hl" style="font-size:1.35rem;">ــٓـ</span> به اندازه <strong>۶ حرکت</strong> کشیده می‌شوند (حرف <span class="quran" style="font-size:1.3rem;">عٓ</span> را می‌توان ۴ یا ۶ حرکت کشید).</div>
+          <div class="rule">در اول بعضی سوره‌های قرآن چند حرف بدون حرکت آمده که به <strong>حروف مقطعه</strong> مشهورند و باید آن‌ها را جداجدا و با <strong>نام کاملِ هر حرف</strong> بخوانید.</div>
+          <div class="tip"><strong>دو نکته خیلی ساده:</strong><br/>۱. همزه آخر نام حروف را نگویید (مثلاً <span class="quran">ح</span> را «حا» بخوانید، نه «حاء»).<br/>۲. هر حرفی که علامت مدّ <span class="quran hl" style="font-size:1.35rem;">ــٓـ</span> دارد را حدود <strong>۶ شمارش</strong> بکشید (روی <span class="quran" style="font-size:1.3rem;">عٓ</span> می‌توانید ۴ یا ۶ شمارش بکشید).</div>
           <div class="sub">تمام ۱۴ ترکیب حروف مقطعه در قرآن کریم:</div>
           <div class="pairs">
             <div class="pair"><span>ا<span class="hl">لٓمٓ</span></span><span class="arr">←</span><span class="fa-res">الف <span class="hl">لام میم</span></span></div>
@@ -2860,28 +3049,36 @@
             <div class="pair"><span><span class="hl">قٓ</span></span><span class="arr">←</span><span class="fa-res"><span class="hl">قاف</span></span></div>
             <div class="pair"><span><span class="hl">نٓ</span></span><span class="arr">←</span><span class="fa-res"><span class="hl">نون</span></span></div>
           </div>
-          <div class="tip"><strong>دقت:</strong> در <span class="quran" style="font-size:1.35rem;">الٓمٓ</span> هنگام وصل <strong>لام به میم</strong> (ادغام میم در میم) و در <span class="quran" style="font-size:1.35rem;">طسٓمٓ</span> هنگام وصل <strong>سین به میم</strong> (ادغام نون در میم)، ادغام و غنه انجام می‌شود.</div>
+          <div class="tip"><strong>دقت:</strong> در <span class="quran" style="font-size:1.35rem;">الٓمٓ</span> هنگام وصل «لام» به «میم»، و در <span class="quran" style="font-size:1.35rem;">طسٓمٓ</span> هنگام وصل «سین» به «میم»، صدای میم را کمی از بینی بکشید.</div>
+        `,
+        extraNotes: `
+          <p>در تجوید حروف مقطعه را به لحاظ کشش به دو دسته تقسیم می‌کنند:</p>
+          <ul>
+            <li>حروف <strong>«حَيٌّ طَهُرَ»</strong> (<span class="quran">ح</span>، <span class="quran">ي</span>، <span class="quran">ط</span>، <span class="quran">ه</span>، <span class="quran">ر</span>): بدون مدّ هستند و فقط ۲ حرکت کشیده می‌شوند.</li>
+            <li>حروف <strong>«سَنَقُصُّ لَكُمۡ»</strong> (<span class="quran">س</span>، <span class="quran">ن</span>، <span class="quran">ق</span>، <span class="quran">ص</span>، <span class="quran">ل</span>، <span class="quran">ك</span>، <span class="quran">م</span>): ۶ حرکت کشیده می‌شوند (<strong>مدّ لازم حرفی</strong>) و حرف <strong>عین (<span class="quran">عٓ</span>)</strong> ۴ یا ۶ حرکت کشیده می‌شود. حرف <strong>الف</strong> هم هیچ کششی ندارد.</li>
+          </ul>
+          <p>در <span class="quran">الٓمٓ</span> بین «لام» و «میم» ادغام متماثلین با غنه، و در <span class="quran">طسٓمٓ</span> بین نونِ «سین» و «میم» ادغام کامل با غنه، و در <span class="quran">كٓهيعٓصٓ</span> و <span class="quran">عٓسٓقٓ</span> روی نونِ «عین» و «سین» حکم اخفاء با غنه اجرا می‌شود.</p>
         `
       },
       {
         id: 26, ch: 6, title: "بخش‌خوانی کلمات به صورت مرحله‌به‌مرحله با تمرین‌های قرآنی",
         content: `
-          <p>بخش‌خوانی یعنی کلمه را تکه تکه می‌کنیم و هر تکه را جدا می‌خوانیم؛ مثلاً در فارسی: <strong>بَسۡتَنی = بَسۡ <span class="hl">+</span> تَ <span class="hl">+</span> نی</strong> (سه بخش).</p>
-          <div class="rule">هر بخش با یک <strong>حرف حرکت‌دار</strong> شروع می‌شود؛ یا به‌تنهایی یک بخش است (مثل <span class="quran hl" style="font-size:1.35rem;">بَ</span>)، یا با ساکن یا حرف مدّی (ا، و، ی کشیده) بعد از خودش یک بخش می‌شود.</div>
+          <p>بخش‌خوانی یعنی کلمه سخت را تکه تکه کنیم و هر تکه را آرام بخوانیم تا روان شویم؛ مثلاً در فارسی: <strong>بَسۡتَنی = بَسۡ <span class="hl">+</span> تَ <span class="hl">+</span> نی</strong> (سه بخش).</p>
+          <div class="rule">هر بخش با یک <strong>حرف حرکت‌دار</strong> شروع می‌شود؛ یا همین یک حرف به‌تنهایی یک بخش است (مثل <span class="quran hl" style="font-size:1.35rem;">بَ</span>)، یا اگر بعدش حرف ساکن یا حرف کشیده (ا، و، ی) آمد، آن هم به همین بخش می‌چسبد.</div>
           <ul class="steps">
             <li><span class="step-badge">۱</span><strong>قدم اول:</strong> اولین حرف حرکت‌دار کلمه را پیدا کنید.</li>
             <li>
-              <span class="step-badge">۲</span><strong>قدم دوم:</strong> ببینید بعد از آن چه حرفی آمده:
+              <span class="step-badge">۲</span><strong>قدم دوم:</strong> ببینید بلافاصله بعد از آن چه آمده است:
               <div style="margin-top:6px; display:flex; flex-direction:column; gap:6px; font-size:0.9rem;">
-                <div>• حرف بعدی حرکت‌دار: حرف اول یک بخش است ← <span class="quran" style="font-size:1.32rem;">كَتَبَ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">كَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">تَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">بَ</span></div>
-                <div>• حرف بعدی ساکن (<span class="quran">ــۡـ</span>): با هم یک بخش می‌شوند ← <span class="quran" style="font-size:1.32rem;">قُلۡ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">قُلۡ</span> · <span class="quran" style="font-size:1.32rem;">مِنۡهُمۡ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">مِنۡ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">هُمۡ</span></div>
-                <div>• حرف بعدی مدّی: با هم یک بخش می‌شوند ← <span class="quran" style="font-size:1.32rem;">قَالَ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">قَا</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">لَ</span> · <span class="quran" style="font-size:1.32rem;">فِيهِ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">فِي</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">هِ</span> · <span class="quran" style="font-size:1.32rem;">يَقُولُ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">يَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">قُو</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">لُ</span></div>
-                <div>• حرف بعدی تشدیددار: قسمت ساکن با قبل، متحرک با بعد ← <span class="quran" style="font-size:1.32rem;">رَبَّكَ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">رَبۡ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">بَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">كَ</span> · <span class="quran" style="font-size:1.32rem;">إِنَّ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">إِنۡ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">نَ</span></div>
-                <div>• حرف دارای تنوین: با تنوینش یک بخش است ← <span class="quran" style="font-size:1.32rem;">كِتَٰبٌ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">كِ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">تَٰ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">بُنۡ</span></div>
+                <div>• حرف بعدی حرکت‌دار باشد: خودش یک بخش تنهاست ← <span class="quran" style="font-size:1.32rem;">كَتَبَ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">كَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">تَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">بَ</span></div>
+                <div>• حرف بعدی ساکن (<span class="quran">ــۡـ</span>) باشد: با هم یک بخش می‌شوند ← <span class="quran" style="font-size:1.32rem;">قُلۡ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">قُلۡ</span> · <span class="quran" style="font-size:1.32rem;">مِنۡهُمۡ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">مِنۡ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">هُمۡ</span></div>
+                <div>• حرف بعدی کشیده (ا، و، ی) باشد: با هم یک بخش می‌شوند ← <span class="quran" style="font-size:1.32rem;">قَالَ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">قَا</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">لَ</span> · <span class="quran" style="font-size:1.32rem;">فِيهِ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">فِي</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">هِ</span> · <span class="quran" style="font-size:1.32rem;">يَقُولُ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">يَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">قُو</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">لُ</span></div>
+                <div>• حرف بعدی تشدیددار باشد: بخش ساکن با قبلی و بخش حرکت‌دار با بعدی ← <span class="quran" style="font-size:1.32rem;">رَبَّكَ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">رَبۡ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">بَ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">كَ</span> · <span class="quran" style="font-size:1.32rem;">إِنَّ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">إِنۡ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">نَ</span></div>
+                <div>• حرف تنوین‌دار باشد: با صدای «ن» تنوینش یک بخش است ← <span class="quran" style="font-size:1.32rem;">كِتَٰبٌ</span><span class="colon-fa">:</span> <span class="quran" style="font-size:1.32rem;">كِ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">تَٰ</span> <span class="syl-sep">+</span> <span class="quran" style="font-size:1.32rem;">بُنۡ</span></div>
               </div>
             </li>
           </ul>
-          <div class="tip"><strong>نکته:</strong> کلمه سخت را اول بخش‌بخش و آرام بخوانید، سپس کل کلمه را روان بخوانید. با تمرین دیگر نیازی به بخش‌خوانی نخواهید داشت.</div>
+          <div class="tip"><strong>نکته:</strong> کلمه سخت را اول بخش‌بخش و آرام بخوانید، بعد کل کلمه را یکجا و روان بخوانید. با کمی تمرین، چشمتان عادت می‌کند و خیلی زود بدون بخش‌خوانی روان می‌خوانید.</div>
           <div class="sub">۱۰ تمرین بخش‌خوانی:</div>
           <div class="syl-rows">
             ${[
@@ -2905,15 +3102,14 @@
               </div>
             `).join("")}
           </div>
+        `,
+        extraNotes: `
+          <p>در علم تجوید و آواشناسی عربی به هر بخش از کلمه <strong>«هَجا» (یا مَقطَع صوتی)</strong> می‌گویند. ساختار هجاهای زبان عربی معمولاً یا <strong>کوتاه</strong> است (صامت + مصوت کوتاه، مثل <span class="quran">كَ</span>) یا <strong>بلند</strong> (صامت + مصوت بلند مثل <span class="quran">قَا</span>، یا صامت + مصوت کوتاه + صامت مثل <span class="quran">قُلۡ</span>).</p>
         `
       }
     ];
 
     /* ========================== ابزارهای کمکی ========================== */
-    const fa = n => String(n).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]);
-    const en = s => String(s || "").replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
-    const pad2 = n => String(n).padStart(2, "0");
-
     function isValidIranNationalCode(code) {
       if (!/^\d{10}$/.test(code)) return false;
       if (/^(\d)\1{9}$/.test(code)) return false;
@@ -2924,6 +3120,22 @@
       }
       const rem = sum % 11;
       return (rem < 2 && check === rem) || (rem >= 2 && check === 11 - rem);
+    }
+
+    function normalizeIranPhone(phone) {
+      let digits = en(phone).replace(/\D/g, "");
+      if (digits.startsWith("0098") && digits.length === 14) {
+        digits = "0" + digits.slice(4);
+      } else if (digits.startsWith("98") && digits.length === 12) {
+        digits = "0" + digits.slice(2);
+      } else if (digits.length === 10 && digits.startsWith("9")) {
+        digits = "0" + digits;
+      }
+      return digits;
+    }
+
+    function isValidIranPhone(phone) {
+      return /^09\d{9}$/.test(phone);
     }
 
     function jalaliToGregorian(jy, jm, jd) {
@@ -3068,12 +3280,27 @@
     const appShell = document.getElementById("appShell");
     const loginForm = document.getElementById("loginForm");
     const codeInput = document.getElementById("nationalCodeInput");
+    const phoneInput = document.getElementById("phoneInput");
     const authError = document.getElementById("authError");
     const loginSubmitBtn = document.getElementById("loginSubmitBtn");
 
     // فقط قبول کردن اعداد در فیلد کد ملی
     codeInput.addEventListener("input", () => {
       codeInput.value = en(codeInput.value).replace(/\D/g, "").slice(0, 10);
+      authError.style.display = "none";
+    });
+
+    // فقط قبول کردن اعداد در فیلد شماره تماس (پشتیبانی از 09، +98 و 0098)
+    phoneInput.addEventListener("input", () => {
+      let val = en(phoneInput.value).replace(/\D/g, "");
+      if (val.startsWith("0098") && val.length >= 14) {
+        val = "0" + val.slice(4, 14);
+      } else if (val.startsWith("98") && val.length >= 12) {
+        val = "0" + val.slice(2, 12);
+      } else if (val.length > 11 && !val.startsWith("0098") && !val.startsWith("98")) {
+        val = val.slice(0, 11);
+      }
+      phoneInput.value = val;
       authError.style.display = "none";
     });
 
@@ -3087,8 +3314,8 @@
       document.getElementById("sheetLoader").classList.toggle("show", isLoading);
     }
 
-    async function fetchUserFromServer(code) {
-      const url = `${CONFIG.appsScriptUrl}?code=${encodeURIComponent(code)}`;
+    async function fetchUserFromServer(code, phone) {
+      const url = `${CONFIG.appsScriptUrl}?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(phone)}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 25000);
       try {
@@ -3134,6 +3361,7 @@
     loginForm.addEventListener("submit", async e => {
       e.preventDefault();
       const code = en(codeInput.value).replace(/\D/g, "");
+      const phone = normalizeIranPhone(phoneInput.value);
 
       if (!isValidIranNationalCode(code)) {
         showAuthError("کد ملی واردشده معتبر نیست. لطفاً کد ملی ۱۰ رقمی صحیح را وارد کنید.");
@@ -3141,11 +3369,17 @@
         return;
       }
 
+      if (!isValidIranPhone(phone)) {
+        showAuthError("شماره تماس واردشده معتبر نیست. لطفاً شماره موبایل ۱۱ رقمی (مانند 09123456789) را وارد کنید.");
+        phoneInput.focus();
+        return;
+      }
+
       setLoginLoading(true);
       authError.style.display = "none";
 
       try {
-        const data = await fetchUserFromServer(code);
+        const data = await fetchUserFromServer(code, phone);
         if (!data.ok) {
           showAuthError(data.message || "ورود ناموفق بود.");
           setLoginLoading(false);
@@ -3170,6 +3404,7 @@
       authScreen.style.display = "flex";
       document.body.classList.add("auth-locked");
       codeInput.value = "";
+      phoneInput.value = "";
       authError.style.display = "none";
       closeSB();
       toast("از حساب کاربری خارج شدید.");
@@ -3177,6 +3412,9 @@
 
     /* ========================== آکاردئون ========================== */
     const lessonAccCards = Array.from(document.querySelectorAll("#lessonView .card.acc"));
+    const mainLessonAccCards = lessonAccCards.filter(card => !card.classList.contains("extra-acc"));
+    const extraNotesCard = document.getElementById("extraNotesCard");
+
     lessonAccCards.forEach(card => {
       const btn = card.querySelector(".acc-btn");
       btn.addEventListener("click", () => {
@@ -3186,10 +3424,13 @@
     });
 
     function expandAllLessonSections() {
-      lessonAccCards.forEach(card => {
+      mainLessonAccCards.forEach(card => {
         card.classList.add("open");
         card.querySelector(".acc-btn").setAttribute("aria-expanded", "true");
       });
+      // نکات خارج از درس همیشه در حالت بسته شروع می‌شود
+      extraNotesCard.classList.remove("open");
+      extraNotesCard.querySelector(".acc-btn").setAttribute("aria-expanded", "false");
     }
 
     function downloadBooklet() {
@@ -3687,6 +3928,16 @@
       document.getElementById("practiceSectionTitle").textContent = `تمرین درس ${ORDINALS[lesson.id]}`;
       document.getElementById("lessonBody").innerHTML = lesson.content;
 
+      // نمایش و بسته‌نگه‌داشتن کشوی «نکات خارج از درس» در صورت وجود نکته برای این درس
+      if (lesson.extraNotes) {
+        document.getElementById("extraNotesTitle").textContent = `نکات خارج از درس ${ORDINALS[lesson.id]} (اختیاری)`;
+        document.getElementById("extraNotesBody").innerHTML = lesson.extraNotes;
+        extraNotesCard.style.display = "block";
+      } else {
+        document.getElementById("extraNotesBody").innerHTML = "";
+        extraNotesCard.style.display = "none";
+      }
+
       loadAudio(lesson.id);
       renderPractice(lesson.id);
 
@@ -3754,7 +4005,7 @@
     /* ========================== بررسی نشست ذخیره‌شده محلی (بدون درخواست مجدد به سرور) ========================== */
     (function initApp() {
       const saved = loadUserSession();
-      if (!saved || !saved.code) {
+      if (!saved || !saved.code || !saved.phone) {
         // کاربر وارد نشده → سیستم کاملاً بسته می‌ماند
         return;
       }
