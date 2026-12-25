@@ -2179,6 +2179,7 @@
     };
 
     const PENDING_PAY_KEY = "quran_pending_payment_redirect";
+    const VERIFY_KEY = "quran_pending_authority";
 
     /* اتصال لینک‌های ورود */
     document.querySelectorAll("[data-login-link]").forEach(link => {
@@ -2406,8 +2407,24 @@
     /* ========================== بررسی بازگشت از درگاه در همین صفحه ========================== */
     window.addEventListener("DOMContentLoaded", async () => {
       const urlParams = new URLSearchParams(window.location.search);
-      const authority = (urlParams.get("Authority") || urlParams.get("authority") || "").trim();
-      const status = (urlParams.get("Status") || urlParams.get("status") || "").toUpperCase();
+      let authority = (urlParams.get("Authority") || urlParams.get("authority") || "").trim();
+      let status = (urlParams.get("Status") || urlParams.get("status") || "").toUpperCase();
+
+      // کد تراکنش تا پایان تأیید نگه داشته می‌شود
+      let savedCheck = false;
+      try {
+        if (authority && status === "OK") {
+          localStorage.setItem(VERIFY_KEY, authority);
+        } else if (authority && localStorage.getItem(VERIFY_KEY) === authority) {
+          localStorage.removeItem(VERIFY_KEY);
+        } else if (!status) {
+          authority = localStorage.getItem(VERIFY_KEY) || "";
+          if (authority) {
+            status = "OK";
+            savedCheck = true;
+          }
+        }
+      } catch (storageErr) {}
 
       if (!authority && !status) return;
 
@@ -2417,10 +2434,11 @@
       resetRegisterButton();
 
       const contentEl = document.getElementById("paymentResultContent");
-      openModal("paymentResultModal");
-      window.history.replaceState({}, document.title, window.location.pathname);
+      // بررسی بی‌صدای تراکنش قبلی تا رسیدن نتیجه پنجره‌ای باز نمی‌کند
+      if (!savedCheck) openModal("paymentResultModal");
 
       if (!authority || status !== "OK") {
+        window.history.replaceState({}, document.title, window.location.pathname);
         const safeAuthorityHtml = authority
           ? `<div class="result-meta">کد پیگیری (Authority): <strong>${escapeHtml(authority)}</strong></div>`
           : "";
@@ -2444,6 +2462,18 @@
             status: status
           })
         });
+
+        // فقط پس از نتیجه قطعی، کد تراکنش پاک می‌شود
+        if (!data.retry) {
+          try {
+            localStorage.removeItem(VERIFY_KEY);
+          } catch (storageErr) {}
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } else if (savedCheck) {
+          // بررسی قبلی هنوز تأیید نشده: مزاحم کاربر نمی‌شود
+          return;
+        }
+        if (savedCheck) openModal("paymentResultModal");
 
         if (data.ok) {
           const metaParts = [];
